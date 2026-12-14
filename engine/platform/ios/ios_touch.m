@@ -3433,3 +3433,14 @@ void IOSTouch_Detach( void )
 		probed = nil;
 	}
 }
+
+// Fingers on the screen, from SDL: the escape from ios_native_touch 1, where
+// the overlay is hidden and cannot be asked
+int IOSTouch_NativeFingers( void )
+{
+	if( SDL_GetNumTouchDevices() < 1 )
+		return 0;
+
+	return SDL_GetNumTouchFingers( SDL_GetTouchDevice( 0 ));
+}
+
