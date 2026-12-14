@@ -67,6 +67,10 @@ int IOSTouch_PopAction( void );
 // (yaw: + turns left, pitch: + looks down)
 void IOSTouch_TakeLook( float *yaw, float *pitch );
 
+// Fingers on the screen right now (SDL's count), for the way back from the
+// engine's own touch controls (ios_native_touch 1)
+int IOSTouch_NativeFingers( void );
+
 // Keeps the screen on while a game runs (a multiplayer host freezes for
 // everyone if the phone locks)
 void IOSTouch_KeepAwake( int on );
