@@ -37,6 +37,15 @@ static qboolean IOS_TouchInGame( void )
 	return cls.state == ca_active && cls.key_dest == key_game && !cl.background && !Con_Visible( ) && !CL_IOSScreenFaded( );
 }
 
+// ios_native_touch 1: the engine's own (Android-style) touch controls, with
+// its layout editor, are used instead of the overlay. Archived.
+static qboolean IOS_NativeTouch( void )
+{
+	return Cvar_VariableValue( "ios_native_touch" ) != 0.0f;
+}
+
+static double ios_native_hold; // since when 5 fingers have been down (native mode)
+
 static void IOS_TouchRunAction( int action )
 {
 	switch( action )
@@ -109,19 +118,41 @@ static qboolean ios_touch_initialized;
 void IOS_TouchFrame( void )
 {
 	qboolean ingame = IOS_TouchInGame( );
+	qboolean native = IOS_NativeTouch( );
 	unsigned int held, changed;
 	int action, i;
 
 	if( !ios_touch_initialized )
 	{
-		// the overlay replaces the engine's own touch buttons
-		Cvar_Set( "touch_enable", "0" );
+		// the overlay replaces the engine's own touch buttons, unless
+		// ios_native_touch is 1 (see below, touch_enable follows it)
+		Cvar_Get( "ios_native_touch", "0", FCVAR_ARCHIVE,
+			"1: the engine's own (Android-style) touch controls instead of the iOS overlay; 5 fingers held for 2 s switch back" );
 		IOS_CheatInit( );
 		Cmd_AddCommand( "ios_taps", IOS_Taps_f, "touch debugging marks: white ring = finger, red cross = the game's tap" );
 		ios_touch_initialized = true;
 	}
 
 	IOS_CheatFrame( );
+
+	// the engine's touch is on only in native mode
+	if(( Cvar_VariableValue( "touch_enable" ) != 0.0f ) != native )
+		Cvar_Set( "touch_enable", native ? "1" : "0" );
+
+	// way back: 5 fingers on the screen for 2 seconds
+	if( native && IOSTouch_NativeFingers( ) >= 5 )
+	{
+		if( ios_native_hold == 0.0 )
+			ios_native_hold = host.realtime;
+		else if( host.realtime - ios_native_hold > 2.0 )
+		{
+			Cvar_Set( "ios_native_touch", "0" );
+			ios_native_hold = 0.0;
+			native = false;
+			Con_Printf( "iOS: overlay controls back (ios_native_touch 0)\n" );
+		}
+	}
+	else ios_native_hold = 0.0;
 
 	// CONSOLE's console: off again once it's closed
 	if( ios_console == CONSOLE_OPENING && cls.key_dest == key_console )
@@ -132,7 +163,7 @@ void IOS_TouchFrame( void )
 		ios_console = CONSOLE_OWN;
 	}
 
-	IOSTouch_Frame( host.hWnd, ingame, cls.key_dest == key_console );
+	IOSTouch_Frame( host.hWnd, ingame && !native, cls.key_dest == key_console );
 
 	// fps_max follows MENU's tray FPS (60 or 120), whatever a config says
 	{
@@ -153,7 +184,7 @@ void IOS_TouchFrame( void )
 	// over it included
 	IOSTouch_KeepAwake(( cls.state == ca_active && !cl.background ) || ( SV_Active( ) && SV_GetMaxClients( ) > 1 ));
 
-	held = ingame ? IOSTouch_HeldCommands( ) : 0;
+	held = ( ingame && !native ) ? IOSTouch_HeldCommands( ) : 0;
 	changed = held ^ ios_touch_held;
 
 	for( i = 0; i < IOSTOUCH_CMD_COUNT; i++ )
@@ -166,7 +197,7 @@ void IOS_TouchFrame( void )
 
 	// the engine takes the look only while playing: thrown away while
 	// paused, so the view doesn't jump when the game goes on
-	if( cl.paused || !ingame )
+	if( cl.paused || !ingame || native )
 	{
 		float yaw, pitch;
 		IOSTouch_TakeLook( &yaw, &pitch );
@@ -275,7 +306,7 @@ void IOS_TouchGetMove( float *pitch, float *yaw )
 
 	IOSTouch_TakeLook( &dyaw, &dpitch );
 
-	if( !IOS_TouchInGame( ))
+	if( !IOS_TouchInGame( ) || IOS_NativeTouch( ))
 		return;
 
 	*yaw += dyaw;
@@ -288,8 +319,10 @@ void IOS_RelaunchReset( void )
 {
 	ios_touch_initialized = false; // its commands are registered anew
 	ios_touch_held = 0;
+	ios_native_hold = 0.0;
 	memset( ios_taps, 0, sizeof( ios_taps ));
 	IOS_WeaponsForget( );
 	IOS_PhotoForget( );
 	IOS_CheatForget( );
 }
+
