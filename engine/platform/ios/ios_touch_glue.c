@@ -32,6 +32,11 @@ static unsigned int ios_touch_held;
 // controls' CONSOLE switches it on for as long as it's open.
 static enum { CONSOLE_OWN, CONSOLE_OPENING, CONSOLE_LENT } ios_console;
 
+int IOS_IsCounterStrike( void )
+{
+	return GI && !Q_stricmp( GI->gamefolder, "cstrike" );
+}
+
 static qboolean IOS_TouchInGame( void )
 {
 	return cls.state == ca_active && cls.key_dest == key_game && !cl.background && !Con_Visible( ) && !CL_IOSScreenFaded( );
@@ -74,6 +79,37 @@ static void IOS_TouchRunAction( int action )
 			IOSTouch_ShowMessage( "No saving or loading in a network game" );
 		else
 			Cbuf_AddText( action == IOSTOUCH_ACT_SAVEMENU ? "menu_savegame\n" : "menu_loadgame\n" );
+		break;
+	case IOSTOUCH_ACT_CS_BUY:
+		Cbuf_AddText( "buy\n" );
+		break;
+	case IOSTOUCH_ACT_CS_DROP:
+		Cbuf_AddText( "drop\n" );
+		break;
+	case IOSTOUCH_ACT_CS_TEAM:
+		Cbuf_AddText( "chooseteam\n" );
+		break;
+	case IOSTOUCH_ACT_CS_SCORE_ON:
+		Cbuf_AddText( "+showscores\n" );
+		break;
+	case IOSTOUCH_ACT_CS_SCORE_OFF:
+		Cbuf_AddText( "-showscores\n" );
+		break;
+	case IOSTOUCH_ACT_CS_RADIO1:
+		Cbuf_AddText( "radio1\n" );
+		break;
+	case IOSTOUCH_ACT_CS_RADIO2:
+		Cbuf_AddText( "radio2\n" );
+		break;
+	case IOSTOUCH_ACT_CS_RADIO3:
+		Cbuf_AddText( "radio3\n" );
+		break;
+	case IOSTOUCH_ACT_CS_SLOT1: case IOSTOUCH_ACT_CS_SLOT2: case IOSTOUCH_ACT_CS_SLOT3:
+	case IOSTOUCH_ACT_CS_SLOT4: case IOSTOUCH_ACT_CS_SLOT5: case IOSTOUCH_ACT_CS_SLOT6:
+	case IOSTOUCH_ACT_CS_SLOT7: case IOSTOUCH_ACT_CS_SLOT8: case IOSTOUCH_ACT_CS_SLOT9:
+	case IOSTOUCH_ACT_CS_SLOT10:
+		// the number keys of a buy / radio / team menu
+		Cbuf_AddTextf( "slot%d\n", action - IOSTOUCH_ACT_CS_SLOT1 + 1 );
 		break;
 	case IOSTOUCH_ACT_GAMES:
 		// the engine shuts down; the picked game starts at the app's next launch
@@ -293,3 +329,4 @@ void IOS_RelaunchReset( void )
 	IOS_PhotoForget( );
 	IOS_CheatForget( );
 }
+
