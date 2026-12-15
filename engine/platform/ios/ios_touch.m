@@ -181,6 +181,17 @@ typedef enum
 	BTN_CAM_BTNS,
 	BTN_CAM_SELFIES,
 	BTN_CAM_FREEZE,
+	// Counter-Strike only
+	BTN_CS_BUY,
+	BTN_CS_DROP,
+	BTN_CS_TEAM,
+	BTN_CS_SCORE,
+	BTN_CS_NUMS,   // opens / closes the number row
+	BTN_CS_RADIO1,
+	BTN_CS_RADIO2,
+	BTN_CS_RADIO3,
+	BTN_CS_N1, BTN_CS_N2, BTN_CS_N3, BTN_CS_N4, BTN_CS_N5,
+	BTN_CS_N6, BTN_CS_N7, BTN_CS_N8, BTN_CS_N9, BTN_CS_N0,
 	BTN_COUNT
 } button_id_t;
 
@@ -197,7 +208,7 @@ typedef enum
 	KIND_WHEEL,    // tap: next weapon, slide or hold: the weapon wheel
 } button_kind_t;
 
-enum { ROW_MAIN, ROW_TRAY, ROW_GYRO, ROW_CAM, ROW_FREEZE };
+enum { ROW_MAIN, ROW_TRAY, ROW_GYRO, ROW_CAM, ROW_FREEZE, ROW_CS, ROW_CSNUM };
 
 typedef struct
 {
@@ -245,6 +256,24 @@ static const button_def_t buttons[BTN_COUNT] =
 [BTN_CAM_BTNS]  = { "HUD+\nBTNS",   KIND_TRAY,    IOSTOUCH_PHOTO_HUDBTNS, 20, 0, ROW_CAM },
 [BTN_CAM_SELFIES] = { "SELFIES",    KIND_TRAY,    0,                      20, 0, ROW_CAM },
 [BTN_CAM_FREEZE] = { "FREEZE",      KIND_TRAY,    0,                      20, 0, ROW_CAM },
+[BTN_CS_BUY]    = { "BUY",          KIND_TAP,     IOSTOUCH_ACT_CS_BUY,    20, 0, ROW_CS },
+[BTN_CS_DROP]   = { "DROP",         KIND_TAP,     IOSTOUCH_ACT_CS_DROP,   20, 0, ROW_CS },
+[BTN_CS_TEAM]   = { "TEAM",         KIND_TAP,     IOSTOUCH_ACT_CS_TEAM,   20, 0, ROW_CS },
+[BTN_CS_SCORE]  = { "SCORE",        KIND_TAP,     0,                      20, 0, ROW_CS },
+[BTN_CS_NUMS]   = { "123",          KIND_TAP,     0,                      20, 0, ROW_CS },
+[BTN_CS_RADIO1] = { "RADIO\n1",     KIND_TAP,     IOSTOUCH_ACT_CS_RADIO1, 20, 0, ROW_CS },
+[BTN_CS_RADIO2] = { "RADIO\n2",     KIND_TAP,     IOSTOUCH_ACT_CS_RADIO2, 20, 0, ROW_CS },
+[BTN_CS_RADIO3] = { "RADIO\n3",     KIND_TAP,     IOSTOUCH_ACT_CS_RADIO3, 20, 0, ROW_CS },
+[BTN_CS_N1]     = { "1",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT1,  19, 0, ROW_CSNUM },
+[BTN_CS_N2]     = { "2",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT2,  19, 0, ROW_CSNUM },
+[BTN_CS_N3]     = { "3",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT3,  19, 0, ROW_CSNUM },
+[BTN_CS_N4]     = { "4",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT4,  19, 0, ROW_CSNUM },
+[BTN_CS_N5]     = { "5",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT5,  19, 0, ROW_CSNUM },
+[BTN_CS_N6]     = { "6",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT6,  19, 0, ROW_CSNUM },
+[BTN_CS_N7]     = { "7",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT7,  19, 0, ROW_CSNUM },
+[BTN_CS_N8]     = { "8",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT8,  19, 0, ROW_CSNUM },
+[BTN_CS_N9]     = { "9",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT9,  19, 0, ROW_CSNUM },
+[BTN_CS_N0]     = { "0",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT10, 19, 0, ROW_CSNUM },
 };
 
 typedef enum { ROLE_NONE, ROLE_STICK, ROLE_LOOK, ROLE_BUTTON, ROLE_IGNORE } role_t;
@@ -305,6 +334,7 @@ static float look_yaw, look_pitch;
 static unsigned int held_cmds;
 static int actions[IOSTOUCH_MAX_ACTIONS], actions_head, actions_tail;
 static int tray_open, gyro_row_open;
+static int cs_nums_open, cs_scores_on; // Counter-Strike: the number row, the scoreboard button
 static float ctrl_opacity = 1.0f; // OPACITY: the controls' strength, the tray aside
 static int opacity_open;          // its slider is out
 
@@ -635,7 +665,7 @@ static CGFloat ButtonAlpha( int i, int on )
 {
 	CGFloat a = on ? 1.0 : IOSTOUCH_IDLE_ALPHA;
 
-	if( buttons[i].row == ROW_MAIN )
+	if( buttons[i].row == ROW_MAIN || buttons[i].row == ROW_CS || buttons[i].row == ROW_CSNUM )
 		a *= ctrl_opacity;
 	return a;
 }
@@ -853,6 +883,8 @@ static CGFloat ButtonAlpha( int i, int on )
 	btn_labels[BTN_CAM_SELFIES].text = [NSString stringWithFormat:@"SELFIES\n%d", selfie_shots];
 	btn_labels[BTN_CAM_FREEZE].text = freeze_on ? @"FREEZE\nON" : @"FREEZE\nOFF";
 	btn_lit[BTN_CHEAT] = cheat_on;
+	btn_lit[BTN_CS_SCORE] = cs_scores_on;
+	btn_lit[BTN_CS_NUMS] = cs_nums_open;
 
 	if( cheatmenu_open )
 		[self updateCheatMenu];
@@ -931,6 +963,17 @@ static CGFloat ButtonAlpha( int i, int on )
 	[self place:BTN_MENU at:CGPointMake( right - 24, top )];
 	[self place:BTN_CAMERA at:CGPointMake( size.width * 0.5, top )];
 	[self place:BTN_FREEZE_X at:CGPointMake( right - 24, top )];
+	// Counter-Strike: a second row under NEXT WPN and LIGHT, the number row under it
+	{
+		static const int cs_row[] = { BTN_CS_BUY, BTN_CS_DROP, BTN_CS_TEAM, BTN_CS_SCORE, BTN_CS_NUMS, BTN_CS_RADIO1, BTN_CS_RADIO2, BTN_CS_RADIO3 };
+		static const int cs_nums[] = { BTN_CS_N1, BTN_CS_N2, BTN_CS_N3, BTN_CS_N4, BTN_CS_N5, BTN_CS_N6, BTN_CS_N7, BTN_CS_N8, BTN_CS_N9, BTN_CS_N0 };
+		CGFloat y2 = top + 50, y3 = top + 98;
+
+		for( int i = 0; i < (int)IOSTOUCH_COUNT( cs_row ); i++ )
+			[self place:cs_row[i] at:CGPointMake( in.left + 24 + i * 46, y2 )];
+		for( int i = 0; i < (int)IOSTOUCH_COUNT( cs_nums ); i++ )
+			[self place:cs_nums[i] at:CGPointMake( in.left + 24 + i * 44, y3 )];
+	}
 	// CHEAT between the middle of the top row (CAMERA's place) and SAVE
 	[self place:BTN_CHEAT at:CGPointMake(( size.width * 0.5 + btn_pos[BTN_QSAVE].x ) * 0.5, top )];
 	// the FPS readout under SAVE and LOAD, clear of the corner (the open
@@ -967,6 +1010,18 @@ static CGFloat ButtonAlpha( int i, int on )
 
 		if( i == BTN_CAMERA && !show_camera )
 			btn_shown[i] = 0;
+
+		// Counter-Strike: its own buttons, and no SAVE / LOAD (no saving in a network game)
+		{
+			int cs = IOS_IsCounterStrike( );
+
+			if( row == ROW_CS )
+				btn_shown[i] = cs && !tray_open;
+			else if( row == ROW_CSNUM )
+				btn_shown[i] = cs && !tray_open && cs_nums_open;
+			else if( cs && ( i == BTN_QSAVE || i == BTN_QLOAD ))
+				btn_shown[i] = 0;
+		}
 
 		// a camera sequence shows nothing; Action Freeze only CAMERA and X
 		if( seq != SEQ_NONE )
@@ -2630,7 +2685,27 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 			held_cmds &= ~BIT_CMD( def->arg );
 			break;
 		case KIND_TAP:
-			if( tap && b == BTN_FREEZE_X )
+			if( tap && b == BTN_CS_NUMS )
+			{
+				cs_nums_open = !cs_nums_open;
+				[self updateShown];
+				[self updateLabels];
+			}
+			else if( tap && b == BTN_CS_SCORE )
+			{
+				cs_scores_on = !cs_scores_on;
+				QueueAction( cs_scores_on ? IOSTOUCH_ACT_CS_SCORE_ON : IOSTOUCH_ACT_CS_SCORE_OFF );
+				[self updateLabels];
+			}
+			else if( tap && buttons[b].row == ROW_CSNUM )
+			{
+				// a menu digit: pick, and the row folds away
+				QueueAction( def->arg );
+				cs_nums_open = 0;
+				[self updateShown];
+				[self updateLabels];
+			}
+			else if( tap && b == BTN_FREEZE_X )
 				[self endCamera];
 			else if( tap )
 				QueueAction( def->arg );
@@ -3282,6 +3357,11 @@ void IOSTouch_Frame( void *window, int ingame, int console )
 				// back in: the buttons fade in (after a fade-in from black,
 				// a chapter's start, they come up as the scene does)
 				hide_grace_until = 0;
+				if( cs_scores_on )
+					QueueAction( IOSTOUCH_ACT_CS_SCORE_OFF ); // left on over a menu: off
+				cs_nums_open = cs_scores_on = 0;
+				[overlay updateShown];
+				[overlay updateLabels];
 				if( overlay.hidden )
 					overlay.alpha = 0.0;
 				overlay.hidden = NO;
@@ -3433,3 +3513,4 @@ void IOSTouch_Detach( void )
 		probed = nil;
 	}
 }
+
