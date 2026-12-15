@@ -62,7 +62,7 @@ env:
 
 jobs:
   angle:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     # the first (uncached) build is long
     timeout-minutes: 330
     outputs:
