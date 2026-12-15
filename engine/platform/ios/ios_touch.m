@@ -135,6 +135,7 @@ int IOS_Angle_FellBack( void );
 #define KEY_SHOW_TAPS @"iosTouchShowTaps"
 #define KEY_ALWAYS_RUN @"iosTouchAlwaysRun"
 #define KEY_SWAPPED   @"iosTouchSwapped"
+#define KEY_BTN_OFFSETS @"iosTouchButtonOffsets" // label -> [dx, dy] from the default place
 #define KEY_SHOW_CHEAT @"iosTouchShowCheat"
 #define KEY_OPACITY @"iosTouchOpacity"
 #define KEY_SHOW_CAMERA @"iosTouchShowCamera"
@@ -192,6 +193,10 @@ typedef enum
 	BTN_CS_RADIO3,
 	BTN_CS_N1, BTN_CS_N2, BTN_CS_N3, BTN_CS_N4, BTN_CS_N5,
 	BTN_CS_N6, BTN_CS_N7, BTN_CS_N8, BTN_CS_N9, BTN_CS_N0,
+	// the button editor: its tray button, and DONE / RESET while it is on
+	BTN_TRAY_EDIT,
+	BTN_EDIT_DONE,
+	BTN_EDIT_RESET,
 	BTN_COUNT
 } button_id_t;
 
@@ -208,7 +213,7 @@ typedef enum
 	KIND_WHEEL,    // tap: next weapon, slide or hold: the weapon wheel
 } button_kind_t;
 
-enum { ROW_MAIN, ROW_TRAY, ROW_GYRO, ROW_CAM, ROW_FREEZE, ROW_CS, ROW_CSNUM };
+enum { ROW_MAIN, ROW_TRAY, ROW_GYRO, ROW_CAM, ROW_FREEZE, ROW_CS, ROW_CSNUM, ROW_EDIT };
 
 typedef struct
 {
@@ -274,9 +279,12 @@ static const button_def_t buttons[BTN_COUNT] =
 [BTN_CS_N8]     = { "8",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT8,  19, 0, ROW_CSNUM },
 [BTN_CS_N9]     = { "9",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT9,  19, 0, ROW_CSNUM },
 [BTN_CS_N0]     = { "0",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT10, 19, 0, ROW_CSNUM },
+[BTN_TRAY_EDIT] = { "EDIT",         KIND_TRAY,    0,                      20, 0, ROW_TRAY },
+[BTN_EDIT_DONE] = { "DONE",         KIND_TRAY,    0,                      28, 0, ROW_EDIT },
+[BTN_EDIT_RESET] = { "RESET",       KIND_TRAY,    0,                      28, 0, ROW_EDIT },
 };
 
-typedef enum { ROLE_NONE, ROLE_STICK, ROLE_LOOK, ROLE_BUTTON, ROLE_IGNORE } role_t;
+typedef enum { ROLE_NONE, ROLE_STICK, ROLE_LOOK, ROLE_BUTTON, ROLE_IGNORE, ROLE_EDIT } role_t;
 
 typedef struct
 {
@@ -288,7 +296,17 @@ typedef struct
 	int done;     // a hold already fired
 	int off;      // slid off its button: no tap, no hold
 	CGFloat moved; // farthest it has been from where it went down
+	CGPoint off0;  // the editor: where the button's offset stood when the drag began
 } slot_t;
+
+// the button editor: a button the player may move (the MENU button stays put,
+// the tray hangs from it)
+static int Draggable( int i )
+{
+	int row = buttons[i].row;
+
+	return ( row == ROW_MAIN || row == ROW_CS || row == ROW_CSNUM ) && i != BTN_MENU;
+}
 
 // shared with the motion queue
 static os_unfair_lock gyro_lock = OS_UNFAIR_LOCK_INIT;
@@ -334,6 +352,8 @@ static float look_yaw, look_pitch;
 static unsigned int held_cmds;
 static int actions[IOSTOUCH_MAX_ACTIONS], actions_head, actions_tail;
 static int tray_open, gyro_row_open;
+static int edit_mode;                // the button editor is on
+static CGPoint btn_off[BTN_COUNT];  // how far the player has moved each button from its default place
 static int cs_nums_open, cs_scores_on; // Counter-Strike: the number row, the scoreboard button
 static float ctrl_opacity = 1.0f; // OPACITY: the controls' strength, the tray aside
 static int opacity_open;          // its slider is out
@@ -518,6 +538,39 @@ static void LoadSettings( void )
 	if( [d objectForKey:KEY_FREEZE] )
 		freeze_on = (int)[d boolForKey:KEY_FREEZE];
 	swapped = (int)[d boolForKey:KEY_SWAPPED];
+
+	// where the player has put the buttons
+	memset( btn_off, 0, sizeof( btn_off ));
+	NSDictionary *offs = [d dictionaryForKey:KEY_BTN_OFFSETS];
+	for( int i = 0; i < BTN_COUNT; i++ )
+	{
+		NSArray *a;
+
+		if( !Draggable( i ))
+			continue;
+
+		a = offs[[NSString stringWithUTF8String:buttons[i].label]];
+		if( [a isKindOfClass:[NSArray class]] && a.count == 2 )
+		{
+			float x = [a[0] floatValue], y = [a[1] floatValue];
+
+			if( fabsf( x ) < 4000.0f && fabsf( y ) < 4000.0f )
+				btn_off[i] = CGPointMake( x, y );
+		}
+	}
+}
+
+static void SaveOffsets( void )
+{
+	NSMutableDictionary *offs = [NSMutableDictionary dictionary];
+
+	for( int i = 0; i < BTN_COUNT; i++ )
+	{
+		if( Draggable( i ) && ( btn_off[i].x != 0 || btn_off[i].y != 0 ))
+			offs[[NSString stringWithUTF8String:buttons[i].label]] = @[ @( btn_off[i].x ), @( btn_off[i].y ) ];
+	}
+
+	[[NSUserDefaults standardUserDefaults] setObject:offs forKey:KEY_BTN_OFFSETS];
 }
 
 static void SaveGyro( void )
@@ -549,7 +602,8 @@ static void SaveGyro( void )
 	UIView *btn_views[BTN_COUNT];
 	UILabel *btn_labels[BTN_COUNT];
 	CAShapeLayer *btn_rings[BTN_COUNT];
-	CGPoint btn_pos[BTN_COUNT];
+	CGPoint btn_pos[BTN_COUNT];  // where each button is (its default place and the player's move)
+	CGPoint btn_base[BTN_COUNT]; // its default place
 	int btn_shown[BTN_COUNT];
 	int btn_lit[BTN_COUNT];      // a switch that is on
 
@@ -852,6 +906,9 @@ static CGFloat ButtonAlpha( int i, int on )
 
 - (void)place:(int)i at:(CGPoint)p
 {
+	btn_base[i] = p;
+	p.x += btn_off[i].x;
+	p.y += btn_off[i].y;
 	btn_pos[i] = p;
 	btn_views[i].center = p;
 }
@@ -940,7 +997,7 @@ static CGFloat ButtonAlpha( int i, int on )
 	p.x = MIN( p.x, right - buttons[BTN_ALT].radius );
 	[self place:BTN_ALT at:p];
 
-	CGPoint jump = btn_pos[BTN_JUMP];
+	CGPoint jump = btn_base[BTN_JUMP];
 	d = buttons[BTN_JUMP].radius + IOSTOUCH_CLUSTER_GAP + buttons[BTN_RELOAD].radius;
 	p = CGPointMake( jump.x + d * cos( 30 * M_PI / 180 ), jump.y - d * sin( 30 * M_PI / 180 ));
 	p.x = MIN( p.x, right - buttons[BTN_RELOAD].radius );
@@ -952,7 +1009,7 @@ static CGFloat ButtonAlpha( int i, int on )
 	{
 		static const int cluster[] = { BTN_FIRE, BTN_ALT, BTN_DUCK, BTN_USE, BTN_JUMP, BTN_RELOAD };
 		for( int i = 0; i < (int)IOSTOUCH_COUNT( cluster ); i++ )
-			[self place:cluster[i] at:CGPointMake( size.width - btn_pos[cluster[i]].x, btn_pos[cluster[i]].y )];
+			[self place:cluster[i] at:CGPointMake( size.width - btn_base[cluster[i]].x, btn_base[cluster[i]].y )];
 	}
 
 	// the top row
@@ -975,7 +1032,10 @@ static CGFloat ButtonAlpha( int i, int on )
 			[self place:cs_nums[i] at:CGPointMake( in.left + 24 + i * 44, y3 )];
 	}
 	// CHEAT between the middle of the top row (CAMERA's place) and SAVE
-	[self place:BTN_CHEAT at:CGPointMake(( size.width * 0.5 + btn_pos[BTN_QSAVE].x ) * 0.5, top )];
+	[self place:BTN_CHEAT at:CGPointMake(( size.width * 0.5 + btn_base[BTN_QSAVE].x ) * 0.5, top )];
+	// the button editor's DONE and RESET, in the middle
+	[self place:BTN_EDIT_DONE at:CGPointMake( size.width * 0.5 - 44, size.height * 0.5 )];
+	[self place:BTN_EDIT_RESET at:CGPointMake( size.width * 0.5 + 44, size.height * 0.5 )];
 	// the FPS readout under SAVE and LOAD, clear of the corner (the open
 	// tray lies over this spot, so it hides while the tray is open)
 	fps_label.center = CGPointMake(( btn_pos[BTN_QSAVE].x + btn_pos[BTN_QLOAD].x ) * 0.5,
@@ -997,7 +1057,7 @@ static CGFloat ButtonAlpha( int i, int on )
 
 - (void)updateShown
 {
-	static const int tray[] = { BTN_TRAY_GYRO, BTN_TRAY_SENS, BTN_TRAY_RUN, BTN_TRAY_OPACITY, BTN_TRAY_FPS, BTN_TRAY_CAM, BTN_TRAY_CHEAT, BTN_TRAY_LEVEL, BTN_TRAY_CTRL, BTN_TRAY_KEYS, BTN_TRAY_GAMES };
+	static const int tray[] = { BTN_TRAY_GYRO, BTN_TRAY_SENS, BTN_TRAY_RUN, BTN_TRAY_OPACITY, BTN_TRAY_FPS, BTN_TRAY_CAM, BTN_TRAY_CHEAT, BTN_TRAY_LEVEL, BTN_TRAY_CTRL, BTN_TRAY_EDIT, BTN_TRAY_KEYS, BTN_TRAY_GAMES };
 	static const int camrow[] = { BTN_CAM_CLEAN, BTN_CAM_HUD, BTN_CAM_BTNS, BTN_CAM_SELFIES, BTN_CAM_FREEZE };
 	CGFloat top = [self topRowY];
 	int n = 0;
@@ -1022,6 +1082,12 @@ static CGFloat ButtonAlpha( int i, int on )
 			else if( cs && ( i == BTN_QSAVE || i == BTN_QLOAD ))
 				btn_shown[i] = 0;
 		}
+
+		// the button editor: every CS button out to be moved, and DONE / RESET
+		if( row == ROW_EDIT )
+			btn_shown[i] = edit_mode;
+		else if( edit_mode && ( row == ROW_CS || row == ROW_CSNUM ))
+			btn_shown[i] = IOS_IsCounterStrike( );
 
 		// a camera sequence shows nothing; Action Freeze only CAMERA and X
 		if( seq != SEQ_NONE )
@@ -1457,6 +1523,25 @@ static CGFloat ButtonAlpha( int i, int on )
 			IOS_CheatExtrasOff( );
 		}
 		[self updateShown];
+		break;
+	case BTN_TRAY_EDIT:
+		// drag the buttons about; DONE keeps them, RESET puts them back
+		[self closeTray];
+		cs_nums_open = 0;
+		edit_mode = 1;
+		[self updateShown];
+		[self showToast:@"Drag the buttons to where you want them"];
+		break;
+	case BTN_EDIT_DONE:
+		edit_mode = 0;
+		SaveOffsets( );
+		[self updateShown];
+		break;
+	case BTN_EDIT_RESET:
+		memset( btn_off, 0, sizeof( btn_off ));
+		SaveOffsets( );
+		[self layoutButtons];
+		[self showToast:@"Buttons back in their places"];
 		break;
 	case BTN_TRAY_KEYS:
 		// the console, with the system keyboard (see Key_SetKeyDest)
@@ -2501,6 +2586,28 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 		s->start = s->last = p;
 		s->t0 = CACurrentMediaTime();
 
+		// the button editor: a drag moves a button, DONE and RESET work, nothing else does
+		if( edit_mode )
+		{
+			int eb = [self buttonAt:p];
+
+			if( eb >= 0 && Draggable( eb ))
+			{
+				s->role = ROLE_EDIT;
+				s->button = eb;
+				s->off0 = btn_off[eb];
+			}
+			else if( eb == BTN_EDIT_DONE || eb == BTN_EDIT_RESET )
+			{
+				s->role = ROLE_BUTTON;
+				s->button = eb;
+				[self setPressed:eb on:1];
+			}
+			else
+				s->role = ROLE_IGNORE;
+			continue;
+		}
+
 		// LEVEL's list open: a touch off it closes it, and does nothing else
 		// (touches on it stay on it)
 		if( levels_open )
@@ -2590,6 +2697,21 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 
 		switch( s->role )
 		{
+		case ROLE_EDIT:
+		{
+			int b = s->button;
+			CGSize sz = self.bounds.size;
+			CGFloat r = buttons[b].radius;
+			CGFloat x = btn_base[b].x + s->off0.x + ( p.x - s->start.x );
+			CGFloat y = btn_base[b].y + s->off0.y + ( p.y - s->start.y );
+
+			// kept on the screen
+			x = MIN( MAX( x, r ), sz.width - r );
+			y = MIN( MAX( y, r ), sz.height - r );
+			btn_off[b] = CGPointMake( x - btn_base[b].x, y - btn_base[b].y );
+			[self place:b at:btn_base[b]];
+			break;
+		}
 		case ROLE_STICK:
 			[self moveStick:p];
 			break;
@@ -2671,6 +2793,8 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 
 	if( s->role == ROLE_STICK )
 		[self endStick];
+	else if( s->role == ROLE_EDIT )
+		SaveOffsets( );
 	else if( s->role == ROLE_BUTTON )
 	{
 		int b = s->button;
@@ -2806,6 +2930,7 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 	if( freezing || seq != SEQ_NONE || burst_on )
 		[self endCamera];
 	[self endStick];
+	edit_mode = 0;
 	[self closeTray];
 }
 
@@ -3360,6 +3485,7 @@ void IOSTouch_Frame( void *window, int ingame, int console )
 				if( cs_scores_on )
 					QueueAction( IOSTOUCH_ACT_CS_SCORE_OFF ); // left on over a menu: off
 				cs_nums_open = cs_scores_on = 0;
+				edit_mode = 0;
 				[overlay updateShown];
 				[overlay updateLabels];
 				if( overlay.hidden )
@@ -3513,4 +3639,6 @@ void IOSTouch_Detach( void )
 		probed = nil;
 	}
 }
+
+
 
