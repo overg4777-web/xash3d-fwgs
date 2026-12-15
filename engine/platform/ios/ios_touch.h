@@ -48,6 +48,25 @@ enum
 	IOSTOUCH_ACT_GAMES, // end the game (a next one was picked, see IOS_PresentSwitch)
 	IOSTOUCH_ACT_PAUSE, // single player paused while "Switch game" is up...
 	IOSTOUCH_ACT_UNPAUSE, // ...and on again after its Cancel
+	// Counter-Strike buttons (only shown in the cstrike game)
+	IOSTOUCH_ACT_CS_BUY,
+	IOSTOUCH_ACT_CS_DROP,
+	IOSTOUCH_ACT_CS_TEAM,
+	IOSTOUCH_ACT_CS_SCORE_ON, // the scoreboard button: +showscores...
+	IOSTOUCH_ACT_CS_SCORE_OFF, // ...and -showscores
+	IOSTOUCH_ACT_CS_RADIO1,
+	IOSTOUCH_ACT_CS_RADIO2,
+	IOSTOUCH_ACT_CS_RADIO3,
+	IOSTOUCH_ACT_CS_SLOT1, // menu digits 1..9, then 0 (slot10)
+	IOSTOUCH_ACT_CS_SLOT2,
+	IOSTOUCH_ACT_CS_SLOT3,
+	IOSTOUCH_ACT_CS_SLOT4,
+	IOSTOUCH_ACT_CS_SLOT5,
+	IOSTOUCH_ACT_CS_SLOT6,
+	IOSTOUCH_ACT_CS_SLOT7,
+	IOSTOUCH_ACT_CS_SLOT8,
+	IOSTOUCH_ACT_CS_SLOT9,
+	IOSTOUCH_ACT_CS_SLOT10,
 };
 
 // Once per engine frame. window is the SDL_Window; ingame says whether the
@@ -87,6 +106,7 @@ int IOSTouch_ShowTaps( void );
 void IOSTouch_SetShowTaps( int on );
 
 // engine side (ios_touch_glue.c)
+int IOS_IsCounterStrike( void ); // the running game is cstrike
 void IOS_TouchFrame( void );
 void IOS_TouchGetMove( float *pitch, float *yaw );
 
