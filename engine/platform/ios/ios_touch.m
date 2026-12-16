@@ -236,12 +236,12 @@ typedef struct
 
 static const button_def_t buttons[BTN_COUNT] =
 {
-[BTN_FIRE]      = { "FIRE",         KIND_HOLD,    IOSTOUCH_CMD_ATTACK,    42, 1, ROW_MAIN },
-[BTN_ALT]       = { "ALT",          KIND_HOLD,    IOSTOUCH_CMD_ATTACK2,   28, 1, ROW_MAIN },
-[BTN_DUCK]      = { "DUCK",         KIND_HOLD,    IOSTOUCH_CMD_DUCK,      29, 1, ROW_MAIN },
-[BTN_USE]       = { "USE",          KIND_HOLD,    IOSTOUCH_CMD_USE,       29, 1, ROW_MAIN },
-[BTN_JUMP]      = { "JUMP",         KIND_HOLD,    IOSTOUCH_CMD_JUMP,      31, 1, ROW_MAIN },
-[BTN_RELOAD]    = { "RELOAD",       KIND_HOLD,    IOSTOUCH_CMD_RELOAD,    28, 1, ROW_MAIN },
+[BTN_FIRE]      = { "FIRE",         KIND_HOLD,    IOSTOUCH_CMD_ATTACK,    42, 0, ROW_MAIN },
+[BTN_ALT]       = { "ALT",          KIND_HOLD,    IOSTOUCH_CMD_ATTACK2,   28, 0, ROW_MAIN },
+[BTN_DUCK]      = { "DUCK",         KIND_HOLD,    IOSTOUCH_CMD_DUCK,      29, 0, ROW_MAIN },
+[BTN_USE]       = { "USE",          KIND_HOLD,    IOSTOUCH_CMD_USE,       29, 0, ROW_MAIN },
+[BTN_JUMP]      = { "JUMP",         KIND_HOLD,    IOSTOUCH_CMD_JUMP,      31, 0, ROW_MAIN },
+[BTN_RELOAD]    = { "RELOAD",       KIND_HOLD,    IOSTOUCH_CMD_RELOAD,    28, 0, ROW_MAIN },
 [BTN_NEXTWPN]   = { "NEXT\nWPN",    KIND_WHEEL,   IOSTOUCH_ACT_NEXTWEAPON, 22, 0, ROW_MAIN, IOSTOUCH_WHEEL_HOLD },
 [BTN_FLASH]     = { "LIGHT",        KIND_TAP,     IOSTOUCH_ACT_FLASHLIGHT, 22, 0, ROW_MAIN },
 [BTN_QSAVE]     = { "SAVE",         KIND_HOLDACT, IOSTOUCH_ACT_QUICKSAVE, 22, 0, ROW_MAIN, IOSTOUCH_SAVE_HOLD },
@@ -2829,7 +2829,8 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 			}
 			else if( buttons[s->button].look )
 				[self look:s->last to:p];
-			else if( !s->off && Dist( p, btn_pos[s->button] ) > BtnRadius( s->button ) + IOSTOUCH_TOUCH_SLOP * 2 )
+			// (a held button that does not look, like FIRE, ignores the finger moving: it stays held)
+			else if( buttons[s->button].kind != KIND_HOLD && !s->off && Dist( p, btn_pos[s->button] ) > BtnRadius( s->button ) + IOSTOUCH_TOUCH_SLOP * 2 )
 			{
 				// slid off: cancels a tap or a hold
 				s->off = 1;
@@ -3705,6 +3706,8 @@ void IOSTouch_Detach( void )
 		probed = nil;
 	}
 }
+
+
 
 
 
