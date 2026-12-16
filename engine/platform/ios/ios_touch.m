@@ -199,6 +199,12 @@ typedef enum
 	BTN_EDIT_RESET,
 	BTN_EDIT_BIGGER,
 	BTN_EDIT_SMALLER,
+	// Counter-Strike: pick a weapon by kind, down the right edge
+	BTN_CS_W_KNIFE,
+	BTN_CS_W_PISTOL,
+	BTN_CS_W_RIFLE,
+	BTN_CS_W_GREN,
+	BTN_CS_W_BOMB,
 	BTN_COUNT
 } button_id_t;
 
@@ -286,6 +292,11 @@ static const button_def_t buttons[BTN_COUNT] =
 [BTN_EDIT_RESET] = { "RESET",       KIND_TRAY,    0,                      28, 0, ROW_EDIT },
 [BTN_EDIT_BIGGER] = { "+",          KIND_TRAY,    0,                      26, 0, ROW_EDIT },
 [BTN_EDIT_SMALLER] = { "-",         KIND_TRAY,    0,                      26, 0, ROW_EDIT },
+[BTN_CS_W_KNIFE]  = { "KNIFE",      KIND_TAP,     IOSTOUCH_ACT_CS_SLOT3,  21, 0, ROW_CS },
+[BTN_CS_W_PISTOL] = { "PISTOL",     KIND_TAP,     IOSTOUCH_ACT_CS_SLOT2,  21, 0, ROW_CS },
+[BTN_CS_W_RIFLE]  = { "RIFLE",      KIND_TAP,     IOSTOUCH_ACT_CS_SLOT1,  21, 0, ROW_CS },
+[BTN_CS_W_GREN]   = { "GREN",       KIND_TAP,     IOSTOUCH_ACT_CS_SLOT4,  21, 0, ROW_CS },
+[BTN_CS_W_BOMB]   = { "BOMB",       KIND_TAP,     IOSTOUCH_ACT_CS_SLOT5,  21, 0, ROW_CS },
 };
 
 typedef enum { ROLE_NONE, ROLE_STICK, ROLE_LOOK, ROLE_BUTTON, ROLE_IGNORE, ROLE_EDIT } role_t;
@@ -1057,6 +1068,14 @@ static CGFloat ButtonAlpha( int i, int on )
 			[self place:cs_row[i] at:CGPointMake( in.left + 24 + i * 46, y2 )];
 		for( int i = 0; i < (int)IOSTOUCH_COUNT( cs_nums ); i++ )
 			[self place:cs_nums[i] at:CGPointMake( in.left + 24 + i * 44, y3 )];
+
+		// the weapon kinds, in a column down the right edge, under MENU
+		{
+			static const int cs_weap[] = { BTN_CS_W_KNIFE, BTN_CS_W_PISTOL, BTN_CS_W_RIFLE, BTN_CS_W_GREN, BTN_CS_W_BOMB };
+
+			for( int i = 0; i < (int)IOSTOUCH_COUNT( cs_weap ); i++ )
+				[self place:cs_weap[i] at:CGPointMake( size.width - in.right - 24, top + 76 + i * 50 )];
+		}
 	}
 	// CHEAT between the middle of the top row (CAMERA's place) and SAVE
 	[self place:BTN_CHEAT at:CGPointMake(( size.width * 0.5 + btn_base[BTN_QSAVE].x ) * 0.5, top )];
@@ -1100,7 +1119,7 @@ static CGFloat ButtonAlpha( int i, int on )
 		if( i == BTN_CAMERA && !show_camera )
 			btn_shown[i] = 0;
 
-		// Counter-Strike: its own buttons, and no SAVE / LOAD (no saving in a network game)
+		// Counter-Strike: its own buttons, and no SAVE / LOAD (no saving in a network game) and no NEXT WPN wheel (the weapon buttons replace it)
 		{
 			int cs = IOS_IsCounterStrike( );
 
@@ -1108,7 +1127,7 @@ static CGFloat ButtonAlpha( int i, int on )
 				btn_shown[i] = cs && !tray_open;
 			else if( row == ROW_CSNUM )
 				btn_shown[i] = cs && !tray_open && cs_nums_open;
-			else if( cs && ( i == BTN_QSAVE || i == BTN_QLOAD ))
+			else if( cs && ( i == BTN_QSAVE || i == BTN_QLOAD || i == BTN_NEXTWPN ))
 				btn_shown[i] = 0;
 		}
 
@@ -3686,6 +3705,8 @@ void IOSTouch_Detach( void )
 		probed = nil;
 	}
 }
+
+
 
 
 
