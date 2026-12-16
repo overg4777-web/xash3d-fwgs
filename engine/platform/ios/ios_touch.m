@@ -197,6 +197,8 @@ typedef enum
 	BTN_TRAY_EDIT,
 	BTN_EDIT_DONE,
 	BTN_EDIT_RESET,
+	BTN_EDIT_BIGGER,
+	BTN_EDIT_SMALLER,
 	BTN_COUNT
 } button_id_t;
 
@@ -282,6 +284,8 @@ static const button_def_t buttons[BTN_COUNT] =
 [BTN_TRAY_EDIT] = { "EDIT",         KIND_TRAY,    0,                      20, 0, ROW_TRAY },
 [BTN_EDIT_DONE] = { "DONE",         KIND_TRAY,    0,                      28, 0, ROW_EDIT },
 [BTN_EDIT_RESET] = { "RESET",       KIND_TRAY,    0,                      28, 0, ROW_EDIT },
+[BTN_EDIT_BIGGER] = { "+",          KIND_TRAY,    0,                      26, 0, ROW_EDIT },
+[BTN_EDIT_SMALLER] = { "-",         KIND_TRAY,    0,                      26, 0, ROW_EDIT },
 };
 
 typedef enum { ROLE_NONE, ROLE_STICK, ROLE_LOOK, ROLE_BUTTON, ROLE_IGNORE, ROLE_EDIT } role_t;
@@ -353,7 +357,20 @@ static unsigned int held_cmds;
 static int actions[IOSTOUCH_MAX_ACTIONS], actions_head, actions_tail;
 static int tray_open, gyro_row_open;
 static int edit_mode;                // the button editor is on
+static int edit_sel = -1;            // the button picked in the editor (the + and - buttons size it)
 static CGPoint btn_off[BTN_COUNT];  // how far the player has moved each button from its default place
+static float btn_scale[BTN_COUNT];  // how much bigger or smaller the player made it (0 = untouched, as 1)
+
+static float BtnScale( int i )
+{
+	return btn_scale[i] > 0.0f ? btn_scale[i] : 1.0f;
+}
+
+// the radius it has now: what a touch has to land on
+static CGFloat BtnRadius( int i )
+{
+	return buttons[i].radius * BtnScale( i );
+}
 static int cs_nums_open, cs_scores_on; // Counter-Strike: the number row, the scoreboard button
 static float ctrl_opacity = 1.0f; // OPACITY: the controls' strength, the tray aside
 static int opacity_open;          // its slider is out
@@ -541,6 +558,7 @@ static void LoadSettings( void )
 
 	// where the player has put the buttons
 	memset( btn_off, 0, sizeof( btn_off ));
+	memset( btn_scale, 0, sizeof( btn_scale ));
 	NSDictionary *offs = [d dictionaryForKey:KEY_BTN_OFFSETS];
 	for( int i = 0; i < BTN_COUNT; i++ )
 	{
@@ -550,12 +568,20 @@ static void LoadSettings( void )
 			continue;
 
 		a = offs[[NSString stringWithUTF8String:buttons[i].label]];
-		if( [a isKindOfClass:[NSArray class]] && a.count == 2 )
+		if( [a isKindOfClass:[NSArray class]] && a.count >= 2 )
 		{
 			float x = [a[0] floatValue], y = [a[1] floatValue];
 
 			if( fabsf( x ) < 4000.0f && fabsf( y ) < 4000.0f )
 				btn_off[i] = CGPointMake( x, y );
+
+			if( a.count >= 3 )
+			{
+				float sc = [a[2] floatValue];
+
+				if( sc >= 0.5f && sc <= 2.5f )
+					btn_scale[i] = sc;
+			}
 		}
 	}
 }
@@ -566,8 +592,8 @@ static void SaveOffsets( void )
 
 	for( int i = 0; i < BTN_COUNT; i++ )
 	{
-		if( Draggable( i ) && ( btn_off[i].x != 0 || btn_off[i].y != 0 ))
-			offs[[NSString stringWithUTF8String:buttons[i].label]] = @[ @( btn_off[i].x ), @( btn_off[i].y ) ];
+		if( Draggable( i ) && ( btn_off[i].x != 0 || btn_off[i].y != 0 || BtnScale( i ) != 1.0f ))
+			offs[[NSString stringWithUTF8String:buttons[i].label]] = @[ @( btn_off[i].x ), @( btn_off[i].y ), @( BtnScale( i )) ];
 	}
 
 	[[NSUserDefaults standardUserDefaults] setObject:offs forKey:KEY_BTN_OFFSETS];
@@ -910,6 +936,7 @@ static CGFloat ButtonAlpha( int i, int on )
 	p.x += btn_off[i].x;
 	p.y += btn_off[i].y;
 	btn_pos[i] = p;
+	btn_views[i].transform = CGAffineTransformMakeScale( BtnScale( i ), BtnScale( i ));
 	btn_views[i].center = p;
 }
 
@@ -961,7 +988,7 @@ static CGFloat ButtonAlpha( int i, int on )
 		if( i == BTN_CHEAT || ( i == BTN_FLASH && flash_group ))
 			continue;
 
-		btn_views[i].layer.borderColor = btn_lit[i] ?
+		btn_views[i].layer.borderColor = ( btn_lit[i] || ( edit_mode && i == edit_sel )) ?
 			[UIColor colorWithRed:0.47 green:0.78 blue:1.0 alpha:0.95].CGColor :
 			[UIColor colorWithWhite:1.0 alpha:0.45].CGColor;
 	}
@@ -1036,6 +1063,8 @@ static CGFloat ButtonAlpha( int i, int on )
 	// the button editor's DONE and RESET, in the middle
 	[self place:BTN_EDIT_DONE at:CGPointMake( size.width * 0.5 - 44, size.height * 0.5 )];
 	[self place:BTN_EDIT_RESET at:CGPointMake( size.width * 0.5 + 44, size.height * 0.5 )];
+	[self place:BTN_EDIT_SMALLER at:CGPointMake( size.width * 0.5 - 44, size.height * 0.5 - 68 )];
+	[self place:BTN_EDIT_BIGGER at:CGPointMake( size.width * 0.5 + 44, size.height * 0.5 - 68 )];
 	// the FPS readout under SAVE and LOAD, clear of the corner (the open
 	// tray lies over this spot, so it hides while the tray is open)
 	fps_label.center = CGPointMake(( btn_pos[BTN_QSAVE].x + btn_pos[BTN_QLOAD].x ) * 0.5,
@@ -1249,7 +1278,7 @@ static CGFloat ButtonAlpha( int i, int on )
 		if( !btn_shown[i] )
 			continue;
 
-		d = Dist( p, btn_pos[i] ) - buttons[i].radius;
+		d = Dist( p, btn_pos[i] ) - BtnRadius( i );
 		if( d <= IOSTOUCH_TOUCH_SLOP && ( best < 0 || d < best_d ))
 		{
 			best = i;
@@ -1529,16 +1558,32 @@ static CGFloat ButtonAlpha( int i, int on )
 		[self closeTray];
 		cs_nums_open = 0;
 		edit_mode = 1;
+		edit_sel = -1;
 		[self updateShown];
 		[self showToast:@"Drag the buttons to where you want them"];
 		break;
 	case BTN_EDIT_DONE:
 		edit_mode = 0;
+		edit_sel = -1;
 		SaveOffsets( );
 		[self updateShown];
 		break;
+	case BTN_EDIT_BIGGER:
+	case BTN_EDIT_SMALLER:
+		if( edit_sel < 0 )
+			[self showToast:@"Tap a button first"];
+		else
+		{
+			float sc = BtnScale( edit_sel ) + ( i == BTN_EDIT_BIGGER ? 0.1f : -0.1f );
+
+			btn_scale[edit_sel] = MIN( MAX( sc, 0.6f ), 2.0f );
+			[self place:edit_sel at:btn_base[edit_sel]];
+			SaveOffsets( );
+		}
+		break;
 	case BTN_EDIT_RESET:
 		memset( btn_off, 0, sizeof( btn_off ));
+		memset( btn_scale, 0, sizeof( btn_scale ));
 		SaveOffsets( );
 		[self layoutButtons];
 		[self showToast:@"Buttons back in their places"];
@@ -2596,8 +2641,10 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 				s->role = ROLE_EDIT;
 				s->button = eb;
 				s->off0 = btn_off[eb];
+				edit_sel = eb; // picked: the + and - buttons size it
+				[self updateLabels];
 			}
-			else if( eb == BTN_EDIT_DONE || eb == BTN_EDIT_RESET )
+			else if( eb >= 0 && buttons[eb].row == ROW_EDIT )
 			{
 				s->role = ROLE_BUTTON;
 				s->button = eb;
@@ -2701,7 +2748,7 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 		{
 			int b = s->button;
 			CGSize sz = self.bounds.size;
-			CGFloat r = buttons[b].radius;
+			CGFloat r = BtnRadius( b );
 			CGFloat x = btn_base[b].x + s->off0.x + ( p.x - s->start.x );
 			CGFloat y = btn_base[b].y + s->off0.y + ( p.y - s->start.y );
 
@@ -2763,7 +2810,7 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 			}
 			else if( buttons[s->button].look )
 				[self look:s->last to:p];
-			else if( !s->off && Dist( p, btn_pos[s->button] ) > buttons[s->button].radius + IOSTOUCH_TOUCH_SLOP * 2 )
+			else if( !s->off && Dist( p, btn_pos[s->button] ) > BtnRadius( s->button ) + IOSTOUCH_TOUCH_SLOP * 2 )
 			{
 				// slid off: cancels a tap or a hold
 				s->off = 1;
@@ -3639,6 +3686,8 @@ void IOSTouch_Detach( void )
 		probed = nil;
 	}
 }
+
+
 
 
 
