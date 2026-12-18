@@ -80,6 +80,23 @@ static void IOS_TouchRunAction( int action )
 		else
 			Cbuf_AddText( action == IOSTOUCH_ACT_SAVEMENU ? "menu_savegame\n" : "menu_loadgame\n" );
 		break;
+	case IOSTOUCH_ACT_CUSTOM:
+	{
+		char cmd[256];
+
+		if( IOSTouch_PopCustom( cmd, sizeof( cmd )))
+		{
+			// one line, the player's own console commands
+			for( int n = 0; cmd[n]; n++ )
+			{
+				if( cmd[n] == '\n' || cmd[n] == '\r' )
+					cmd[n] = ' ';
+			}
+
+			Cbuf_AddTextf( "%s\n", cmd );
+		}
+		break;
+	}
 	case IOSTOUCH_ACT_CS_BUY:
 		Cbuf_AddText( "buy\n" );
 		break;
@@ -190,6 +207,16 @@ void IOS_TouchFrame( void )
 	IOSTouch_KeepAwake(( cls.state == ca_active && !cl.background ) || ( SV_Active( ) && SV_GetMaxClients( ) > 1 ));
 
 	held = ingame ? IOSTouch_HeldCommands( ) : 0;
+
+	// bunny hop: with JUMP held, let go of it in the air (not swimming, not on a
+	// ladder) so the next landing is a fresh press, and the player jumps again
+	if( FBitSet( held, BIT( IOSTOUCH_CMD_JUMP )) && IOSTouch_BunnyHop( ) && clgame.pmove )
+	{
+		const playermove_t *pm = clgame.pmove;
+
+		if( pm->onground == -1 && pm->waterlevel < 2 && pm->movetype == MOVETYPE_WALK )
+			held &= ~BIT( IOSTOUCH_CMD_JUMP );
+	}
 	changed = held ^ ios_touch_held;
 
 	for( i = 0; i < IOSTOUCH_CMD_COUNT; i++ )
@@ -329,4 +356,6 @@ void IOS_RelaunchReset( void )
 	IOS_PhotoForget( );
 	IOS_CheatForget( );
 }
+
+
 
