@@ -157,7 +157,7 @@ jobs:
 
   ipa:
     needs: angle
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       SDL_VERSION: 2.32.10
@@ -389,3 +389,4 @@ jobs:
           git -C "$SRC" reset --quiet --hard FETCH_HEAD
         done
         rm -rf "$SRC"
+
