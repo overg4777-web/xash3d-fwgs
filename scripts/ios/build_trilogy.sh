@@ -72,6 +72,7 @@ build_hlsdk() {
 	# library loaded after a game switch, and PM_Init asserts on a second init.
 	cmake -S "$src" -B "$src/build" \
 		-DCMAKE_SYSTEM_NAME=iOS \
+		-DCMAKE_OSX_ARCHITECTURES=arm64 \
 		-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
 		-DCMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT=0 \
 		-DCMAKE_INSTALL_PREFIX="$prefix" \
