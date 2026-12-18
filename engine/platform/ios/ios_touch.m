@@ -135,6 +135,8 @@ int IOS_Angle_FellBack( void );
 #define KEY_SHOW_TAPS @"iosTouchShowTaps"
 #define KEY_ALWAYS_RUN @"iosTouchAlwaysRun"
 #define KEY_SWAPPED   @"iosTouchSwapped"
+#define KEY_BHOP      @"iosTouchBunnyHop"
+#define KEY_USER_CMDS @"iosTouchUserCommands" // label -> the console commands of a player-set button
 #define KEY_BTN_OFFSETS @"iosTouchButtonOffsets" // label -> [dx, dy] from the default place
 #define KEY_SHOW_CHEAT @"iosTouchShowCheat"
 #define KEY_OPACITY @"iosTouchOpacity"
@@ -188,9 +190,9 @@ typedef enum
 	BTN_CS_TEAM,
 	BTN_CS_SCORE,
 	BTN_CS_NUMS,   // opens / closes the number row
-	BTN_CS_RADIO1,
-	BTN_CS_RADIO2,
-	BTN_CS_RADIO3,
+	// the buttons the player makes (EDIT, NEW): a name and console commands of their own
+	BTN_U1, BTN_U2, BTN_U3, BTN_U4, BTN_U5, BTN_U6,
+	BTN_U7, BTN_U8, BTN_U9, BTN_U10, BTN_U11, BTN_U12,
 	BTN_CS_N1, BTN_CS_N2, BTN_CS_N3, BTN_CS_N4, BTN_CS_N5,
 	BTN_CS_N6, BTN_CS_N7, BTN_CS_N8, BTN_CS_N9, BTN_CS_N0,
 	// the button editor: its tray button, and DONE / RESET while it is on
@@ -199,6 +201,10 @@ typedef enum
 	BTN_EDIT_RESET,
 	BTN_EDIT_BIGGER,
 	BTN_EDIT_SMALLER,
+	BTN_EDIT_BIND,
+	BTN_EDIT_NEW,
+	BTN_EDIT_DELETE,
+	BTN_TRAY_BHOP,
 	// Counter-Strike: pick a weapon by kind, down the right edge
 	BTN_CS_W_KNIFE,
 	BTN_CS_W_PISTOL,
@@ -274,9 +280,21 @@ static const button_def_t buttons[BTN_COUNT] =
 [BTN_CS_TEAM]   = { "TEAM",         KIND_TAP,     IOSTOUCH_ACT_CS_TEAM,   20, 0, ROW_CS },
 [BTN_CS_SCORE]  = { "SCORE",        KIND_TAP,     0,                      20, 0, ROW_CS },
 [BTN_CS_NUMS]   = { "123",          KIND_TAP,     0,                      20, 0, ROW_CS },
-[BTN_CS_RADIO1] = { "RADIO\n1",     KIND_TAP,     IOSTOUCH_ACT_CS_RADIO1, 20, 0, ROW_CS },
-[BTN_CS_RADIO2] = { "RADIO\n2",     KIND_TAP,     IOSTOUCH_ACT_CS_RADIO2, 20, 0, ROW_CS },
-[BTN_CS_RADIO3] = { "RADIO\n3",     KIND_TAP,     IOSTOUCH_ACT_CS_RADIO3, 20, 0, ROW_CS },
+[BTN_U1]        = { "U1",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U2]        = { "U2",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U3]        = { "U3",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U4]        = { "U4",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U5]        = { "U5",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U6]        = { "U6",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U7]        = { "U7",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U8]        = { "U8",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U9]        = { "U9",         KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U10]       = { "U10",        KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U11]       = { "U11",        KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_U12]       = { "U12",        KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
+[BTN_EDIT_BIND]  = { "BIND",        KIND_TRAY,    0,                      26, 0, ROW_EDIT },
+[BTN_EDIT_NEW]   = { "NEW",         KIND_TRAY,    0,                      26, 0, ROW_EDIT },
+[BTN_EDIT_DELETE] = { "DELETE",     KIND_TRAY,    0,                      26, 0, ROW_EDIT },
 [BTN_CS_N1]     = { "1",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT1,  19, 0, ROW_CSNUM },
 [BTN_CS_N2]     = { "2",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT2,  19, 0, ROW_CSNUM },
 [BTN_CS_N3]     = { "3",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT3,  19, 0, ROW_CSNUM },
@@ -292,6 +310,7 @@ static const button_def_t buttons[BTN_COUNT] =
 [BTN_EDIT_RESET] = { "RESET",       KIND_TRAY,    0,                      28, 0, ROW_EDIT },
 [BTN_EDIT_BIGGER] = { "+",          KIND_TRAY,    0,                      26, 0, ROW_EDIT },
 [BTN_EDIT_SMALLER] = { "-",         KIND_TRAY,    0,                      26, 0, ROW_EDIT },
+[BTN_TRAY_BHOP] = { "BHOP",         KIND_TRAY,    0,                      20, 0, ROW_TRAY },
 [BTN_CS_W_KNIFE]  = { "KNIFE",      KIND_TAP,     IOSTOUCH_ACT_CS_SLOT3,  21, 0, ROW_CS },
 [BTN_CS_W_PISTOL] = { "PISTOL",     KIND_TAP,     IOSTOUCH_ACT_CS_SLOT2,  21, 0, ROW_CS },
 [BTN_CS_W_RIFLE]  = { "RIFLE",      KIND_TAP,     IOSTOUCH_ACT_CS_SLOT1,  21, 0, ROW_CS },
@@ -335,7 +354,7 @@ static int gyro_mode = GYRO_OFF, gyro_last_mode = GYRO_TOUCH, gyro_sens_i = 1;
 static int look_sens_i = LOOK_SENS_DEFAULT;
 static int max_fps = 60; // FPS held: 60 or 120 frames a second
 static void ApplyMaxFps( void );
-static int show_fps, show_taps, always_run, swapped, show_cheat, cheat_on;
+static int show_fps, show_taps, always_run, swapped, show_cheat, cheat_on, bhop;
 static int level_counting, level_index;
 static int show_camera = 1, camera_kinds = IOSTOUCH_PHOTO_CLEAN, selfie_shots = 3, freeze_on = 1, cam_row_open;
 
@@ -369,6 +388,8 @@ static int actions[IOSTOUCH_MAX_ACTIONS], actions_head, actions_tail;
 static int tray_open, gyro_row_open;
 static int edit_mode;                // the button editor is on
 static int edit_sel = -1;            // the button picked in the editor (the + and - buttons size it)
+static NSMutableDictionary *user_cmds; // the commands the player set on the ARMOR / AMMO / USER buttons
+static NSMutableArray *custom_q;       // commands waiting for the engine to run them
 static CGPoint btn_off[BTN_COUNT];  // how far the player has moved each button from its default place
 static float btn_scale[BTN_COUNT];  // how much bigger or smaller the player made it (0 = untouched, as 1)
 
@@ -566,6 +587,15 @@ static void LoadSettings( void )
 	if( [d objectForKey:KEY_FREEZE] )
 		freeze_on = (int)[d boolForKey:KEY_FREEZE];
 	swapped = (int)[d boolForKey:KEY_SWAPPED];
+	bhop = (int)[d boolForKey:KEY_BHOP];
+	{
+		NSDictionary *u = [d dictionaryForKey:KEY_USER_CMDS];
+
+		[user_cmds release];
+		user_cmds = u ? [u mutableCopy] : [[NSMutableDictionary alloc] init];
+		if( !custom_q )
+			custom_q = [[NSMutableArray alloc] init];
+	}
 
 	// where the player has put the buttons
 	memset( btn_off, 0, sizeof( btn_off ));
@@ -608,6 +638,43 @@ static void SaveOffsets( void )
 	}
 
 	[[NSUserDefaults standardUserDefaults] setObject:offs forKey:KEY_BTN_OFFSETS];
+}
+
+// a button the player made: [ name, commands ] under its slot's label, or nothing
+static NSArray *UserEntry( int i )
+{
+	NSArray *a = user_cmds[[NSString stringWithUTF8String:buttons[i].label]];
+
+	return ( [a isKindOfClass:[NSArray class]] && a.count == 2 ) ? a : nil;
+}
+
+static int IsUserButton( int i )
+{
+	return i >= BTN_U1 && i <= BTN_U12;
+}
+
+static int UserExists( int i )
+{
+	return IsUserButton( i ) && UserEntry( i ) != nil;
+}
+
+static NSString *UserName( int i )
+{
+	NSArray *a = UserEntry( i );
+
+	return a ? a[0] : @"";
+}
+
+static NSString *UserCommand( int i )
+{
+	NSArray *a = UserEntry( i );
+
+	return a ? a[1] : @"";
+}
+
+static void SaveUserCmds( void )
+{
+	[[NSUserDefaults standardUserDefaults] setObject:user_cmds forKey:KEY_USER_CMDS];
 }
 
 static void SaveGyro( void )
@@ -969,6 +1036,10 @@ static CGFloat ButtonAlpha( int i, int on )
 	btn_lit[BTN_TRAY_TAPS] = show_taps;
 	btn_lit[BTN_TRAY_RUN] = always_run;
 	btn_lit[BTN_TRAY_CTRL] = swapped;
+	for( int k = 0; k < 12; k++ )
+		btn_labels[BTN_U1 + k].text = UserExists( BTN_U1 + k ) ? UserName( BTN_U1 + k ) : @"";
+	btn_labels[BTN_TRAY_BHOP].text = bhop ? @"BHOP\nON" : @"BHOP\nOFF";
+	btn_lit[BTN_TRAY_BHOP] = bhop;
 	btn_lit[BTN_TRAY_CHEAT] = show_cheat;
 	btn_lit[BTN_TRAY_CAM] = show_camera;
 	btn_lit[BTN_CAM_CLEAN] = ( camera_kinds & IOSTOUCH_PHOTO_CLEAN ) != 0;
@@ -1060,7 +1131,7 @@ static CGFloat ButtonAlpha( int i, int on )
 	[self place:BTN_FREEZE_X at:CGPointMake( right - 24, top )];
 	// Counter-Strike: a second row under NEXT WPN and LIGHT, the number row under it
 	{
-		static const int cs_row[] = { BTN_CS_BUY, BTN_CS_DROP, BTN_CS_TEAM, BTN_CS_SCORE, BTN_CS_NUMS, BTN_CS_RADIO1, BTN_CS_RADIO2, BTN_CS_RADIO3 };
+		static const int cs_row[] = { BTN_CS_BUY, BTN_CS_DROP, BTN_CS_TEAM, BTN_CS_SCORE, BTN_CS_NUMS };
 		static const int cs_nums[] = { BTN_CS_N1, BTN_CS_N2, BTN_CS_N3, BTN_CS_N4, BTN_CS_N5, BTN_CS_N6, BTN_CS_N7, BTN_CS_N8, BTN_CS_N9, BTN_CS_N0 };
 		CGFloat y2 = top + 50, y3 = top + 98;
 
@@ -1068,6 +1139,10 @@ static CGFloat ButtonAlpha( int i, int on )
 			[self place:cs_row[i] at:CGPointMake( in.left + 24 + i * 46, y2 )];
 		for( int i = 0; i < (int)IOSTOUCH_COUNT( cs_nums ); i++ )
 			[self place:cs_nums[i] at:CGPointMake( in.left + 24 + i * 44, y3 )];
+
+		// the player's own buttons start in rows under the number row
+		for( int k = 0; k < 12; k++ )
+			[self place:BTN_U1 + k at:CGPointMake( in.left + 24 + ( k % 6 ) * 46, top + 150 + ( k / 6 ) * 46 )];
 
 		// the weapon kinds, in a column down the right edge, under MENU
 		{
@@ -1084,6 +1159,9 @@ static CGFloat ButtonAlpha( int i, int on )
 	[self place:BTN_EDIT_RESET at:CGPointMake( size.width * 0.5 + 44, size.height * 0.5 )];
 	[self place:BTN_EDIT_SMALLER at:CGPointMake( size.width * 0.5 - 44, size.height * 0.5 - 68 )];
 	[self place:BTN_EDIT_BIGGER at:CGPointMake( size.width * 0.5 + 44, size.height * 0.5 - 68 )];
+	[self place:BTN_EDIT_NEW at:CGPointMake( size.width * 0.5 - 88, size.height * 0.5 + 68 )];
+	[self place:BTN_EDIT_BIND at:CGPointMake( size.width * 0.5, size.height * 0.5 + 68 )];
+	[self place:BTN_EDIT_DELETE at:CGPointMake( size.width * 0.5 + 88, size.height * 0.5 + 68 )];
 	// the FPS readout under SAVE and LOAD, clear of the corner (the open
 	// tray lies over this spot, so it hides while the tray is open)
 	fps_label.center = CGPointMake(( btn_pos[BTN_QSAVE].x + btn_pos[BTN_QLOAD].x ) * 0.5,
@@ -1105,7 +1183,7 @@ static CGFloat ButtonAlpha( int i, int on )
 
 - (void)updateShown
 {
-	static const int tray[] = { BTN_TRAY_GYRO, BTN_TRAY_SENS, BTN_TRAY_RUN, BTN_TRAY_OPACITY, BTN_TRAY_FPS, BTN_TRAY_CAM, BTN_TRAY_CHEAT, BTN_TRAY_LEVEL, BTN_TRAY_CTRL, BTN_TRAY_EDIT, BTN_TRAY_KEYS, BTN_TRAY_GAMES };
+	static const int tray[] = { BTN_TRAY_GYRO, BTN_TRAY_SENS, BTN_TRAY_RUN, BTN_TRAY_OPACITY, BTN_TRAY_FPS, BTN_TRAY_CAM, BTN_TRAY_CHEAT, BTN_TRAY_LEVEL, BTN_TRAY_CTRL, BTN_TRAY_EDIT, BTN_TRAY_BHOP, BTN_TRAY_KEYS, BTN_TRAY_GAMES };
 	static const int camrow[] = { BTN_CAM_CLEAN, BTN_CAM_HUD, BTN_CAM_BTNS, BTN_CAM_SELFIES, BTN_CAM_FREEZE };
 	CGFloat top = [self topRowY];
 	int n = 0;
@@ -1117,6 +1195,10 @@ static CGFloat ButtonAlpha( int i, int on )
 			|| ( row == ROW_CAM && tray_open && cam_row_open );
 
 		if( i == BTN_CAMERA && !show_camera )
+			btn_shown[i] = 0;
+
+		// the player's own: only those that have been made
+		if( IsUserButton( i ) && !UserExists( i ))
 			btn_shown[i] = 0;
 
 		// Counter-Strike: its own buttons, and no SAVE / LOAD (no saving in a network game) and no NEXT WPN wheel (the weapon buttons replace it)
@@ -1249,6 +1331,75 @@ static CGFloat ButtonAlpha( int i, int on )
 - (void)closeConsole
 {
 	QueueAction( IOSTOUCH_ACT_CONSOLE );
+}
+
+// a player-set button: its commands go to the engine
+- (void)runUser:(int)b
+{
+	NSString *c = UserCommand( b );
+
+	if( c.length == 0 )
+	{
+		[self showToast:@"No commands on this button: MENU > EDIT, tap it, BIND"];
+		return;
+	}
+
+	[custom_q addObject:c];
+	QueueAction( IOSTOUCH_ACT_CUSTOM );
+}
+
+// NEW and BIND: a button's name and console commands, typed in a box
+- (void)editUser:(int)b
+{
+	UIViewController *host = self.window.rootViewController;
+	NSString *key = [NSString stringWithUTF8String:buttons[b].label];
+	int fresh = !UserExists( b );
+	__block UIAlertController *ba;
+	UIAlertController *a;
+
+	if( !host || host.presentedViewController )
+		return;
+
+	a = [UIAlertController alertControllerWithTitle:fresh ? @"New button" : @"Button"
+		message:@"A name (a few letters) and the console commands, ; between them. For example: ARMOR and vesthelm"
+		preferredStyle:UIAlertControllerStyleAlert];
+	ba = a;
+	[a addTextFieldWithConfigurationHandler:^( UITextField *tf ) {
+		tf.placeholder = @"Name";
+		tf.text = UserName( b );
+		tf.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
+		tf.autocorrectionType = UITextAutocorrectionTypeNo;
+	}];
+	[a addTextFieldWithConfigurationHandler:^( UITextField *tf ) {
+		tf.placeholder = @"Commands";
+		tf.text = UserCommand( b );
+		tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+		tf.autocorrectionType = UITextAutocorrectionTypeNo;
+		tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+	}];
+	[a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+	[a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^( UIAlertAction *act ) {
+		NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+		NSString *name = [ba.textFields[0].text stringByTrimmingCharactersInSet:ws];
+		NSString *cmd = [ba.textFields[1].text stringByTrimmingCharactersInSet:ws];
+
+		if( !name.length )
+			name = @"BTN";
+		if( name.length > 8 )
+			name = [name substringToIndex:8];
+		if( !cmd )
+			cmd = @"";
+
+		user_cmds[key] = @[ name, cmd ];
+		SaveUserCmds( );
+		if( fresh )
+			edit_sel = b; // made: drag it where it should be
+		[self updateShown];
+		[self updateLabels];
+		if( fresh )
+			[self showToast:@"Made: drag it where you want it"];
+	}]];
+	[host presentViewController:a animated:YES completion:nil];
 }
 
 - (void)confirmGames
@@ -1572,6 +1723,11 @@ static CGFloat ButtonAlpha( int i, int on )
 		}
 		[self updateShown];
 		break;
+	case BTN_TRAY_BHOP:
+		bhop = !bhop;
+		[[NSUserDefaults standardUserDefaults] setBool:bhop forKey:KEY_BHOP];
+		[self showToast:bhop ? @"Bunny hop on: hold JUMP and keep hopping" : @"Bunny hop off"];
+		break;
 	case BTN_TRAY_EDIT:
 		// drag the buttons about; DONE keeps them, RESET puts them back
 		[self closeTray];
@@ -1586,6 +1742,43 @@ static CGFloat ButtonAlpha( int i, int on )
 		edit_sel = -1;
 		SaveOffsets( );
 		[self updateShown];
+		break;
+	case BTN_EDIT_NEW:
+	{
+		int slot = -1;
+
+		for( int k = 0; k < 12 && slot < 0; k++ )
+		{
+			if( !UserExists( BTN_U1 + k ))
+				slot = BTN_U1 + k;
+		}
+
+		if( slot < 0 )
+			[self showToast:@"That is all twelve buttons"];
+		else
+			[self editUser:slot];
+		break;
+	}
+	case BTN_EDIT_BIND:
+		if( UserExists( edit_sel ))
+			[self editUser:edit_sel];
+		else
+			[self showToast:@"Tap one of your own buttons first"];
+		break;
+	case BTN_EDIT_DELETE:
+		if( UserExists( edit_sel ))
+		{
+			[user_cmds removeObjectForKey:[NSString stringWithUTF8String:buttons[edit_sel].label]];
+			btn_off[edit_sel] = CGPointZero;
+			btn_scale[edit_sel] = 0;
+			edit_sel = -1;
+			SaveUserCmds( );
+			SaveOffsets( );
+			[self layoutButtons];
+			[self showToast:@"Button deleted"];
+		}
+		else
+			[self showToast:@"Tap one of your own buttons first"];
 		break;
 	case BTN_EDIT_BIGGER:
 	case BTN_EDIT_SMALLER:
@@ -2890,14 +3083,13 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 			}
 			else if( tap && buttons[b].row == ROW_CSNUM )
 			{
-				// a menu digit: pick, and the row folds away
+				// a menu digit: pick it; the row stays open (123 folds it away)
 				QueueAction( def->arg );
-				cs_nums_open = 0;
-				[self updateShown];
-				[self updateLabels];
 			}
 			else if( tap && b == BTN_FREEZE_X )
 				[self endCamera];
+			else if( tap && IsUserButton( b ))
+				[self runUser:b];
 			else if( tap )
 				QueueAction( def->arg );
 			break;
@@ -3611,6 +3803,24 @@ int IOS_TouchShown( void )
 	return overlay_shown;
 }
 
+int IOSTouch_PopCustom( char *buf, int size )
+{
+	NSString *c;
+
+	if( !custom_q.count || size < 2 )
+		return 0;
+
+	c = [[custom_q.firstObject retain] autorelease]; // (it goes out of the queue next)
+	[custom_q removeObjectAtIndex:0];
+	strlcpy( buf, c.UTF8String, size );
+	return 1;
+}
+
+int IOSTouch_BunnyHop( void )
+{
+	return bhop;
+}
+
 unsigned int IOSTouch_HeldCommands( void )
 {
 	return overlay_shown ? held_cmds : 0;
@@ -3706,6 +3916,8 @@ void IOSTouch_Detach( void )
 		probed = nil;
 	}
 }
+
+
 
 
 
