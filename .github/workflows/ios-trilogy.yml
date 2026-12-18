@@ -252,7 +252,16 @@ jobs:
         done
 
     - name: Build IPA
-      run: ANGLE_ROOT="$GITHUB_WORKSPACE/angle-prebuilt" bash scripts/ios/build_trilogy.sh
+      run: |
+        # on a failure, the lines that say why are put on the run's summary page
+        # (the Annotations), where they can be read without opening the log
+        set +e
+        ANGLE_ROOT="$GITHUB_WORKSPACE/angle-prebuilt" bash scripts/ios/build_trilogy.sh 2>&1 | tee build.log
+        rc=${PIPESTATUS[0]}
+        if [ "$rc" -ne 0 ]; then
+          grep -nE 'error|Error|FAILED|fatal|undefined symbol|not found' build.log | grep -v '^[0-9]*:.*Werror' | tail -10 | sed 's/%/%25/g; s/\r//g' | cut -c1-400 | while IFS= read -r line; do echo "::error::$line"; done
+        fi
+        exit $rc
 
     # "Build <run> · <date>", the first line of the release text, with the
     # date the app was stamped with (scripts/ios/createipa.sh)
