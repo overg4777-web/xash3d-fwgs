@@ -67,6 +67,7 @@ enum
 	IOSTOUCH_ACT_CS_SLOT8,
 	IOSTOUCH_ACT_CS_SLOT9,
 	IOSTOUCH_ACT_CS_SLOT10,
+	IOSTOUCH_ACT_CUSTOM, // a button with a command of the player's own: see IOSTouch_PopCustom
 };
 
 // Once per engine frame. window is the SDL_Window; ingame says whether the
@@ -78,6 +79,12 @@ void IOSTouch_Frame( void *window, int ingame, int console );
 
 // Bits (1 << IOSTOUCH_CMD_*) of the commands held right now
 unsigned int IOSTouch_HeldCommands( void );
+
+// MENU's tray BHOP is on: a held JUMP hops again on every landing
+int IOSTouch_BunnyHop( void );
+
+// The command line (console commands, ';' between them) a CUSTOM action runs: 1 if there is one
+int IOSTouch_PopCustom( char *buf, int size );
 
 // The next queued one-shot action, IOSTOUCH_ACT_NONE when there are none
 int IOSTouch_PopAction( void );
@@ -200,3 +207,5 @@ int IOS_LevelCurrent( void );
 void IOS_GoToLevel( int i );
 
 #endif // IOS_TOUCH_H
+
+
