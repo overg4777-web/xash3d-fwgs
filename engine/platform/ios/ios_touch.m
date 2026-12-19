@@ -70,6 +70,7 @@ int IOS_Angle_FellBack( void );
 #define IOSTOUCH_MENU_HOLD 0.45
 // The FPS readout: its size in points, and how long it counts frames for
 #define IOSTOUCH_FPS_W 70.0
+#define IOSTOUCH_AIM_SIZE 40.0 // the player's own crosshair
 #define IOSTOUCH_FPS_H 22.0
 #define IOSTOUCH_FPS_PERIOD 0.5
 // The cheat: CHEAT held this long switches it; tapped, with it on or off,
@@ -136,6 +137,7 @@ int IOS_Angle_FellBack( void );
 #define KEY_ALWAYS_RUN @"iosTouchAlwaysRun"
 #define KEY_SWAPPED   @"iosTouchSwapped"
 #define KEY_BHOP      @"iosTouchBunnyHop"
+#define KEY_AIM       @"iosTouchAim" // [ on, dx, dy ]: the crosshair and how far the player moved it from the middle
 #define KEY_USER_CMDS @"iosTouchUserCommands" // label -> the console commands of a player-set button
 #define KEY_BTN_OFFSETS @"iosTouchButtonOffsets" // label -> [dx, dy] from the default place
 #define KEY_SHOW_CHEAT @"iosTouchShowCheat"
@@ -204,6 +206,7 @@ typedef enum
 	BTN_EDIT_BIND,
 	BTN_EDIT_NEW,
 	BTN_EDIT_DELETE,
+	BTN_EDIT_AIM,
 	BTN_TRAY_BHOP,
 	// Counter-Strike: pick a weapon by kind, down the right edge
 	BTN_CS_W_KNIFE,
@@ -294,6 +297,7 @@ static const button_def_t buttons[BTN_COUNT] =
 [BTN_U12]       = { "U12",        KIND_TAP,     IOSTOUCH_ACT_CUSTOM,    22, 0, ROW_MAIN },
 [BTN_EDIT_BIND]  = { "BIND",        KIND_TRAY,    0,                      26, 0, ROW_EDIT },
 [BTN_EDIT_NEW]   = { "NEW",         KIND_TRAY,    0,                      26, 0, ROW_EDIT },
+[BTN_EDIT_AIM]    = { "AIM",         KIND_TRAY,    0,                      26, 0, ROW_EDIT },
 [BTN_EDIT_DELETE] = { "DELETE",     KIND_TRAY,    0,                      26, 0, ROW_EDIT },
 [BTN_CS_N1]     = { "1",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT1,  19, 0, ROW_CSNUM },
 [BTN_CS_N2]     = { "2",            KIND_TAP,     IOSTOUCH_ACT_CS_SLOT2,  19, 0, ROW_CSNUM },
@@ -318,7 +322,7 @@ static const button_def_t buttons[BTN_COUNT] =
 [BTN_CS_W_BOMB]   = { "BOMB",       KIND_TAP,     IOSTOUCH_ACT_CS_SLOT5,  21, 0, ROW_CS },
 };
 
-typedef enum { ROLE_NONE, ROLE_STICK, ROLE_LOOK, ROLE_BUTTON, ROLE_IGNORE, ROLE_EDIT } role_t;
+typedef enum { ROLE_NONE, ROLE_STICK, ROLE_LOOK, ROLE_BUTTON, ROLE_IGNORE, ROLE_EDIT, ROLE_EDIT_AIM } role_t;
 
 typedef struct
 {
@@ -387,6 +391,8 @@ static unsigned int held_cmds;
 static int actions[IOSTOUCH_MAX_ACTIONS], actions_head, actions_tail;
 static int tray_open, gyro_row_open;
 static int edit_mode;                // the button editor is on
+static int aim_on;                   // the player's own crosshair is on
+static CGPoint aim_off;              // how far the player moved it from the middle of the screen
 static int edit_sel = -1;            // the button picked in the editor (the + and - buttons size it)
 static NSMutableDictionary *user_cmds; // the commands the player set on the ARMOR / AMMO / USER buttons
 static NSMutableArray *custom_q;       // commands waiting for the engine to run them
@@ -589,6 +595,20 @@ static void LoadSettings( void )
 	swapped = (int)[d boolForKey:KEY_SWAPPED];
 	bhop = (int)[d boolForKey:KEY_BHOP];
 	{
+		NSArray *aa = [d arrayForKey:KEY_AIM];
+
+		aim_on = 0;
+		aim_off = CGPointZero;
+		if( aa.count == 3 )
+		{
+			float ax = [aa[1] floatValue], ay = [aa[2] floatValue];
+
+			aim_on = [aa[0] intValue] ? 1 : 0;
+			if( fabsf( ax ) < 2000.0f && fabsf( ay ) < 2000.0f )
+				aim_off = CGPointMake( ax, ay );
+		}
+	}
+	{
 		NSDictionary *u = [d dictionaryForKey:KEY_USER_CMDS];
 
 		[user_cmds release];
@@ -672,6 +692,11 @@ static NSString *UserCommand( int i )
 	return a ? a[1] : @"";
 }
 
+static void SaveAim( void )
+{
+	[[NSUserDefaults standardUserDefaults] setObject:@[ @( aim_on ), @( aim_off.x ), @( aim_off.y ) ] forKey:KEY_AIM];
+}
+
 static void SaveUserCmds( void )
 {
 	[[NSUserDefaults standardUserDefaults] setObject:user_cmds forKey:KEY_USER_CMDS];
@@ -715,6 +740,7 @@ static void SaveGyro( void )
 	UIView *opacity_panel;       // OPACITY's slider, under the tray
 	UISlider *opacity_slider;
 	UILabel *tray_version;       // the build stamp, under the middle of the tray
+	UIView *aim_view;            // the player's own crosshair
 	UILabel *fps_label;          // the FPS readout (the tray's FPS), under SAVE and LOAD
 	int fps_label_shown;         // the number it says (-1: none yet)
 	CAShapeLayer *run_chevrons, *run_link;
@@ -766,6 +792,7 @@ static void SaveGyro( void )
 - (void)closeConsole;
 - (void)updateShown;
 - (void)updateLabels;
+- (void)updateAim;
 - (void)flash:(int)burst;
 - (void)endCamera;
 - (void)closeWheel:(int)select;
@@ -986,6 +1013,33 @@ static CGFloat ButtonAlpha( int i, int on )
 	fps_label.hidden = YES;
 	[self addSubview:fps_label];
 
+	// the player's own crosshair: where the player put it (EDIT), whatever the game draws
+	aim_view = [[UIView alloc] initWithFrame:CGRectMake( 0, 0, IOSTOUCH_AIM_SIZE, IOSTOUCH_AIM_SIZE )];
+	aim_view.userInteractionEnabled = NO;
+	aim_view.backgroundColor = [UIColor clearColor];
+	aim_view.hidden = YES;
+	for( int pass = 0; pass < 2; pass++ )
+	{
+		CAShapeLayer *l = [CAShapeLayer layer];
+		UIBezierPath *path = [UIBezierPath bezierPath];
+		CGFloat c = IOSTOUCH_AIM_SIZE * 0.5, gap = 3.0, len = 9.0;
+
+		[path moveToPoint:CGPointMake( c - gap - len, c )];
+		[path addLineToPoint:CGPointMake( c - gap, c )];
+		[path moveToPoint:CGPointMake( c + gap, c )];
+		[path addLineToPoint:CGPointMake( c + gap + len, c )];
+		[path moveToPoint:CGPointMake( c, c - gap - len )];
+		[path addLineToPoint:CGPointMake( c, c - gap )];
+		[path moveToPoint:CGPointMake( c, c + gap )];
+		[path addLineToPoint:CGPointMake( c, c + gap + len )];
+		l.path = path.CGPath;
+		l.fillColor = nil;
+		l.lineWidth = pass == 0 ? 4.0 : 2.0;
+		l.strokeColor = ( pass == 0 ? [UIColor colorWithWhite:0.0 alpha:0.75] : [UIColor colorWithRed:0.25 green:1.0 blue:0.25 alpha:1.0] ).CGColor;
+		[aim_view.layer addSublayer:l];
+	}
+	[self addSubview:aim_view];
+
 	return self;
 }
 
@@ -1018,8 +1072,23 @@ static CGFloat ButtonAlpha( int i, int on )
 	btn_views[i].center = p;
 }
 
+// the crosshair: in the middle of the screen, plus the player's move; a ring round it
+// while the buttons are being edited, so it can be taken and dragged
+- (void)updateAim
+{
+	CGSize sz = self.bounds.size;
+
+	aim_view.center = CGPointMake( sz.width * 0.5 + aim_off.x, sz.height * 0.5 + aim_off.y );
+	aim_view.hidden = !aim_on;
+	aim_view.layer.cornerRadius = IOSTOUCH_AIM_SIZE * 0.5;
+	aim_view.layer.borderWidth = ( edit_mode && aim_on ) ? 1.0 : 0.0;
+	aim_view.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.7].CGColor;
+}
+
 - (void)updateLabels
 {
+	[self updateAim];
+
 	static const char *modes[GYRO_NUM_MODES] = { "OFF", "TOUCH", "ALWAYS" };
 
 	btn_labels[BTN_TRAY_GYRO].text = [NSString stringWithFormat:@"GYRO\n%s", modes[gyro_mode]];
@@ -1040,6 +1109,8 @@ static CGFloat ButtonAlpha( int i, int on )
 		btn_labels[BTN_U1 + k].text = UserExists( BTN_U1 + k ) ? UserName( BTN_U1 + k ) : @"";
 	btn_labels[BTN_TRAY_BHOP].text = bhop ? @"BHOP\nON" : @"BHOP\nOFF";
 	btn_lit[BTN_TRAY_BHOP] = bhop;
+	btn_labels[BTN_EDIT_AIM].text = aim_on ? @"AIM\nON" : @"AIM\nOFF";
+	btn_lit[BTN_EDIT_AIM] = aim_on;
 	btn_lit[BTN_TRAY_CHEAT] = show_cheat;
 	btn_lit[BTN_TRAY_CAM] = show_camera;
 	btn_lit[BTN_CAM_CLEAN] = ( camera_kinds & IOSTOUCH_PHOTO_CLEAN ) != 0;
@@ -1155,13 +1226,17 @@ static CGFloat ButtonAlpha( int i, int on )
 	// CHEAT between the middle of the top row (CAMERA's place) and SAVE
 	[self place:BTN_CHEAT at:CGPointMake(( size.width * 0.5 + btn_base[BTN_QSAVE].x ) * 0.5, top )];
 	// the button editor's DONE and RESET, in the middle
-	[self place:BTN_EDIT_DONE at:CGPointMake( size.width * 0.5 - 44, size.height * 0.5 )];
-	[self place:BTN_EDIT_RESET at:CGPointMake( size.width * 0.5 + 44, size.height * 0.5 )];
-	[self place:BTN_EDIT_SMALLER at:CGPointMake( size.width * 0.5 - 44, size.height * 0.5 - 68 )];
-	[self place:BTN_EDIT_BIGGER at:CGPointMake( size.width * 0.5 + 44, size.height * 0.5 - 68 )];
-	[self place:BTN_EDIT_NEW at:CGPointMake( size.width * 0.5 - 88, size.height * 0.5 + 68 )];
-	[self place:BTN_EDIT_BIND at:CGPointMake( size.width * 0.5, size.height * 0.5 + 68 )];
-	[self place:BTN_EDIT_DELETE at:CGPointMake( size.width * 0.5 + 88, size.height * 0.5 + 68 )];
+	// (lower than the middle: the crosshair sits there, to be dragged)
+	CGFloat ecy = size.height * 0.5 + 90;
+	[self place:BTN_EDIT_DONE at:CGPointMake( size.width * 0.5 - 44, ecy )];
+	[self place:BTN_EDIT_RESET at:CGPointMake( size.width * 0.5 + 44, ecy )];
+	[self place:BTN_EDIT_SMALLER at:CGPointMake( size.width * 0.5 - 44, ecy - 68 )];
+	[self place:BTN_EDIT_BIGGER at:CGPointMake( size.width * 0.5 + 44, ecy - 68 )];
+	[self place:BTN_EDIT_NEW at:CGPointMake( size.width * 0.5 - 88, ecy + 68 )];
+	[self place:BTN_EDIT_BIND at:CGPointMake( size.width * 0.5, ecy + 68 )];
+	[self place:BTN_EDIT_DELETE at:CGPointMake( size.width * 0.5 + 88, ecy + 68 )];
+	[self place:BTN_EDIT_AIM at:CGPointMake( size.width * 0.5, ecy - 136 )];
+	[self updateAim];
 	// the FPS readout under SAVE and LOAD, clear of the corner (the open
 	// tray lies over this spot, so it hides while the tray is open)
 	fps_label.center = CGPointMake(( btn_pos[BTN_QSAVE].x + btn_pos[BTN_QLOAD].x ) * 0.5,
@@ -1742,6 +1817,12 @@ static CGFloat ButtonAlpha( int i, int on )
 		edit_sel = -1;
 		SaveOffsets( );
 		[self updateShown];
+		break;
+	case BTN_EDIT_AIM:
+		aim_on = !aim_on;
+		SaveAim( );
+		[self updateAim];
+		[self showToast:aim_on ? @"Crosshair on: drag it to where the shots land" : @"Crosshair off"];
 		break;
 	case BTN_EDIT_NEW:
 	{
@@ -2856,6 +2937,12 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 				edit_sel = eb; // picked: the + and - buttons size it
 				[self updateLabels];
 			}
+			else if( eb < 0 && aim_on && Dist( p, aim_view.center ) < IOSTOUCH_AIM_SIZE )
+			{
+				// the crosshair: dragged to where the shots land
+				s->role = ROLE_EDIT_AIM;
+				s->off0 = aim_off;
+			}
 			else if( eb >= 0 && buttons[eb].row == ROW_EDIT )
 			{
 				s->role = ROLE_BUTTON;
@@ -2956,6 +3043,17 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 
 		switch( s->role )
 		{
+		case ROLE_EDIT_AIM:
+		{
+			CGSize sz = self.bounds.size;
+			CGFloat dx = s->off0.x + ( p.x - s->start.x );
+			CGFloat dy = s->off0.y + ( p.y - s->start.y );
+
+			aim_off.x = MIN( MAX( dx, -sz.width * 0.45 ), sz.width * 0.45 );
+			aim_off.y = MIN( MAX( dy, -sz.height * 0.45 ), sz.height * 0.45 );
+			[self updateAim];
+			break;
+		}
 		case ROLE_EDIT:
 		{
 			int b = s->button;
@@ -3055,6 +3153,8 @@ static UIImage *TemplateImage( const unsigned char *rgba, int w, int h )
 		[self endStick];
 	else if( s->role == ROLE_EDIT )
 		SaveOffsets( );
+	else if( s->role == ROLE_EDIT_AIM )
+		SaveAim( );
 	else if( s->role == ROLE_BUTTON )
 	{
 		int b = s->button;
@@ -3916,6 +4016,20 @@ void IOSTouch_Detach( void )
 		probed = nil;
 	}
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
