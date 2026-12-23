@@ -72,6 +72,8 @@ The same touch controls as the OpenJKDF2 (Jedi Knight) and Serious Sam iOS ports
   and GAMES. Settings are remembered; the cheat starts off each launch. Under the tray,
   small and grey, the build stamp, e.g. `build 123 · Nov 9` (the CI run that built it
   and its date, UTC; `build dev` for a local build), also on the game picker. TAPS (touch debugging marks) is off the tray: console `ios_taps`.
+- **Counter-Strike 1.6** also has **Console** directly below **Multiplayer** in the
+  main menu. Tap it to open the console with the keyboard. Tap **CLOSE** to return.
 - **Cheat:** the tray's CHEAT (shows the λ button and switches the cheat on; again,
   hides it and switches it off), or type `sithewok` in the console. Hold λ 0.5 s to
   switch it off or on. It gives god mode, all weapons and endless ammo (full
@@ -261,3 +263,4 @@ other than `valve/extras.pk3` and `cstrike/extras.pk3`, and on anything in
 
 Not possible for now: its game code was never released and there is no
 open-source rewrite (FortressOne is the Quake version).
+
