@@ -24,14 +24,3 @@ patch_menu_text() {
 		return 1
 	fi
 }
-
-# Counter-Strike's main menu: Play CS first, not under Training,
-# Configuration and Load Game
-patch_cs_play_first() {
-	local f="$1/menus/Main.cpp"
-	perl -0pi -e 's/(\tmultiPlayer\.SetCoord\( hoffset, yoffset \);\r?\n\tyoffset -= ygap;\r?\n)(.*?)(\tnewGame\.SetCoord\( hoffset, yoffset \);)/$2$1$3/s; s/(\tAddItem\( multiPlayer \);\r?\n)(.*?)(\tAddItem\( readme \);)/$2$3/s; s/(\tAddItem\( newGame \);\r?\n)/$1\tAddItem( multiPlayer );\n/' "$f"
-	if ! perl -0ne 'exit( /multiPlayer\.SetCoord\( hoffset, yoffset \);\r?\n\tyoffset -= ygap;\r?\n\r?\n?\tnewGame\.SetCoord/ ? 0 : 1 )' "$f"; then
-		echo "Play CS first patch didn't apply to $f"
-		return 1
-	fi
-}
