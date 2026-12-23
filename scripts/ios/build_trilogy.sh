@@ -132,7 +132,8 @@ build_cs16() {
 	grep -q '@executable_path/%s' "$csmod" || { echo "cs16-client: filesystem path patch didn't apply"; return 1; }
 	patch_menu_buttons "$cssrc/3rdparty/mainui_cpp" || return 1
 	patch_menu_text "$cssrc/3rdparty/mainui_cpp" || return 1
-	patch_cs_play_first "$cssrc/3rdparty/mainui_cpp" || return 1
+	# Keep Multiplayer and Console in the main column even without New Game.
+	git -C "$cssrc/3rdparty/mainui_cpp" apply < scripts/ios/cs_main_menu.patch || return 1
 	cmake -S "$cssrc" -B "$cssrc/build" \
 		-DCMAKE_SYSTEM_NAME=iOS \
 		-DCMAKE_OSX_ARCHITECTURES=arm64 \
