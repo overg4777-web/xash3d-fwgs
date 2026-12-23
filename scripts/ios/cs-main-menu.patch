@@ -1,0 +1,201 @@
+diff --git a/.gitattributes b/.gitattributes
+index 3f06656..ba18876 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -1,3 +1,5 @@
+ *.c	text eol=lf diff=cpp
+ *.h	text eol=lf diff=cpp
+ wscript text eol=lf diff=python
++# Unified diff context lines start with a literal space, even on blank lines.
++scripts/ios/*.patch text eol=lf -whitespace
+diff --git a/Documentation/ios-port.md b/Documentation/ios-port.md
+index 6bf382b..cabb4bc 100644
+--- a/Documentation/ios-port.md
++++ b/Documentation/ios-port.md
+@@ -72,6 +72,8 @@ The same touch controls as the OpenJKDF2 (Jedi Knight) and Serious Sam iOS ports
+   and GAMES. Settings are remembered; the cheat starts off each launch. Under the tray,
+   small and grey, the build stamp, e.g. `build 123 · Nov 9` (the CI run that built it
+   and its date, UTC; `build dev` for a local build), also on the game picker. TAPS (touch debugging marks) is off the tray: console `ios_taps`.
++- **Counter-Strike 1.6** also has **Console** directly below **Multiplayer** in the
++  main menu. Tap it to open the console with the keyboard. Tap **CLOSE** to return.
+ - **Cheat:** the tray's CHEAT (shows the λ button and switches the cheat on; again,
+   hides it and switches it off), or type `sithewok` in the console. Hold λ 0.5 s to
+   switch it off or on. It gives god mode, all weapons and endless ammo (full
+diff --git a/engine/platform/ios/ios_touch_glue.c b/engine/platform/ios/ios_touch_glue.c
+index e1ce9e1..c3d994b 100644
+--- a/engine/platform/ios/ios_touch_glue.c
++++ b/engine/platform/ios/ios_touch_glue.c
+@@ -28,8 +28,8 @@ static const char *ios_touch_cmds[IOSTOUCH_CMD_COUNT] =
+ static unsigned int ios_touch_held;
+ 
+ // The console is off unless asked for (-console): with it on, a new game
+-// loads behind the console's text and the main menu lists it. The touch
+-// controls' CONSOLE switches it on for as long as it's open.
++// loads behind the console's text. The tray and CS main menu enable it
++// only while it's open.
+ static enum { CONSOLE_OWN, CONSOLE_OPENING, CONSOLE_LENT } ios_console;
+ 
+ int IOS_IsCounterStrike( void )
+@@ -148,6 +148,13 @@ static void IOS_TouchRunAction( int action )
+ 	}
+ }
+ 
++// Use the tray's temporary console access even when launched without -console.
++static void IOS_MenuConsole_f( void )
++{
++	if( cls.key_dest == key_menu )
++		IOS_TouchRunAction( IOSTOUCH_ACT_CONSOLE );
++}
++
+ // ios_taps [0|1]: the touch debugging marks (see IOS_TouchDebugDraw)
+ static void IOS_Taps_f( void )
+ {
+@@ -170,6 +177,8 @@ void IOS_TouchFrame( void )
+ 		// the overlay replaces the engine's own touch buttons
+ 		Cvar_Set( "touch_enable", "0" );
+ 		IOS_CheatInit( );
++		if( IOS_IsCounterStrike( ))
++			Cmd_AddRestrictedCommand( "ios_menuconsole", IOS_MenuConsole_f, "open the console from the CS main menu" );
+ 		Cmd_AddCommand( "ios_taps", IOS_Taps_f, "touch debugging marks: white ring = finger, red cross = the game's tap" );
+ 		ios_touch_initialized = true;
+ 	}
+diff --git a/scripts/ios/build_trilogy.sh b/scripts/ios/build_trilogy.sh
+index 1946c50..8ebd3a3 100755
+--- a/scripts/ios/build_trilogy.sh
++++ b/scripts/ios/build_trilogy.sh
+@@ -132,7 +132,8 @@ build_cs16() {
+ 	grep -q '@executable_path/%s' "$csmod" || { echo "cs16-client: filesystem path patch didn't apply"; return 1; }
+ 	patch_menu_buttons "$cssrc/3rdparty/mainui_cpp" || return 1
+ 	patch_menu_text "$cssrc/3rdparty/mainui_cpp" || return 1
+-	patch_cs_play_first "$cssrc/3rdparty/mainui_cpp" || return 1
++	# Keep Multiplayer and Console in the main column even without New Game.
++	git -C "$cssrc/3rdparty/mainui_cpp" apply < scripts/ios/cs_main_menu.patch || return 1
+ 	cmake -S "$cssrc" -B "$cssrc/build" \
+ 		-DCMAKE_SYSTEM_NAME=iOS \
+ 		-DCMAKE_OSX_ARCHITECTURES=arm64 \
+diff --git a/scripts/ios/cs_main_menu.patch b/scripts/ios/cs_main_menu.patch
+new file mode 100644
+index 0000000..3705964
+--- /dev/null
++++ b/scripts/ios/cs_main_menu.patch
+@@ -0,0 +1,101 @@
++--- a/menus/Main.cpp
+++++ b/menus/Main.cpp
++@@ -50,7 +50,6 @@
++ private:
++ 	void _Init() override;
++ 	void _VidInit( ) override;
++-	void Think() override;
++ 
++ 	void VidInit(bool connected);
++ 
++@@ -175,12 +174,7 @@
++ 	console.SetNameAndStatus( L( "GameUI_Console" ), NULL );
++ 	console.iFlags |= QMF_NOTIFY;
++ 	console.SetPicture( PC_CONSOLE );
++-	console.SetVisibility( gpGlobals->developer );
++-	SET_EVENT_MULTI( console.onReleased,
++-	{
++-		UI_SetActiveMenu( false );
++-		EngFuncs::KEY_SetDest( KEY_CONSOLE );
++-	});
+++	console.onReleased.SetCommand( false, "ios_menuconsole\n" );
++ 
++ 	resumeGame.SetNameAndStatus( L( "GameUI_GameMenu_ResumeGame" ), L( "StringsList_188" ) );
++ 	resumeGame.SetPicture( PC_RESUME_GAME );
++@@ -293,9 +287,10 @@
++ 	dialog.Link( this );
++ 
++ 	AddItem( banner );
++-	AddItem( console );
++ 	AddItem( disconnect );
++ 	AddItem( resumeGame );
+++	AddItem( multiPlayer );
+++	AddItem( console );
++ 
++ 	if ( bShowNewGame )
++ 		AddItem( newGame );
++@@ -311,8 +306,6 @@
++ 	if ( bShowSaveRestore )
++ 		AddItem( saveRestore );
++ 
++-	AddItem( multiPlayer );
++-
++ 	if ( bCustomGame )
++ 		AddItem( customGame );
++ 
++@@ -355,9 +348,6 @@
++ 		yoffset -= ygap;
++ 	}
++ 
++-	multiPlayer.SetCoord( hoffset, yoffset );
++-	yoffset -= ygap;
++-
++ 	bool single = gpGlobals->maxClients < 2;
++ 
++ 	if( bShowSaveRestore )
++@@ -387,6 +377,12 @@
++ 		yoffset -= ygap;
++ 	}
++ 
+++	console.SetCoord( hoffset, yoffset );
+++	yoffset -= ygap;
+++
+++	multiPlayer.SetCoord( hoffset, yoffset );
+++	yoffset -= ygap;
+++
++ 	if( connected )
++ 	{
++ 		resumeGame.SetCoord( hoffset, yoffset );
++@@ -399,9 +395,6 @@
++ 		}
++ 	}
++ 
++-	console.SetCoord( hoffset, yoffset );
++-	yoffset -= ygap;
++-
++ 	// now figure out what's visible
++ 	resumeGame.SetVisibility( connected );
++ 	disconnect.SetVisibility( connected && !single );
++@@ -428,22 +421,6 @@
++ 	VidInit( CL_IsActive() );
++ }
++ 
++-void CMenuMain::Think()
++-{
++-	if( gpGlobals->developer )
++-	{
++-		if( !console.IsVisible( ))
++-			console.Show();
++-	}
++-	else
++-	{
++-		if( console.IsVisible( ))
++-			console.Hide();
++-	}
++-
++-	CMenuFramework::Think();
++-}
++-
++ ADD_MENU( menu_main, CMenuMain, UI_Main_Menu );
++ 
++ /*
+diff --git a/scripts/ios/patch_mainui.sh b/scripts/ios/patch_mainui.sh
+index c50ec54..92f82de 100644
+--- a/scripts/ios/patch_mainui.sh
++++ b/scripts/ios/patch_mainui.sh
+@@ -24,14 +24,3 @@ patch_menu_text() {
+ 		return 1
+ 	fi
+ }
+-
+-# Counter-Strike's main menu: Play CS first, not under Training,
+-# Configuration and Load Game
+-patch_cs_play_first() {
+-	local f="$1/menus/Main.cpp"
+-	perl -0pi -e 's/(\tmultiPlayer\.SetCoord\( hoffset, yoffset \);\r?\n\tyoffset -= ygap;\r?\n)(.*?)(\tnewGame\.SetCoord\( hoffset, yoffset \);)/$2$1$3/s; s/(\tAddItem\( multiPlayer \);\r?\n)(.*?)(\tAddItem\( readme \);)/$2$3/s; s/(\tAddItem\( newGame \);\r?\n)/$1\tAddItem( multiPlayer );\n/' "$f"
+-	if ! perl -0ne 'exit( /multiPlayer\.SetCoord\( hoffset, yoffset \);\r?\n\tyoffset -= ygap;\r?\n\r?\n?\tnewGame\.SetCoord/ ? 0 : 1 )' "$f"; then
+-		echo "Play CS first patch didn't apply to $f"
+-		return 1
+-	fi
+-}
