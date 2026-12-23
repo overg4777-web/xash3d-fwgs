@@ -28,8 +28,8 @@ static const char *ios_touch_cmds[IOSTOUCH_CMD_COUNT] =
 static unsigned int ios_touch_held;
 
 // The console is off unless asked for (-console): with it on, a new game
-// loads behind the console's text and the main menu lists it. The touch
-// controls' CONSOLE switches it on for as long as it's open.
+// loads behind the console's text. The tray and CS main menu enable it
+// only while it's open.
 static enum { CONSOLE_OWN, CONSOLE_OPENING, CONSOLE_LENT } ios_console;
 
 int IOS_IsCounterStrike( void )
@@ -148,6 +148,13 @@ static void IOS_TouchRunAction( int action )
 	}
 }
 
+// Use the tray's temporary console access even when launched without -console.
+static void IOS_MenuConsole_f( void )
+{
+	if( cls.key_dest == key_menu )
+		IOS_TouchRunAction( IOSTOUCH_ACT_CONSOLE );
+}
+
 // ios_taps [0|1]: the touch debugging marks (see IOS_TouchDebugDraw)
 static void IOS_Taps_f( void )
 {
@@ -170,6 +177,8 @@ void IOS_TouchFrame( void )
 		// the overlay replaces the engine's own touch buttons
 		Cvar_Set( "touch_enable", "0" );
 		IOS_CheatInit( );
+		if( IOS_IsCounterStrike( ))
+			Cmd_AddRestrictedCommand( "ios_menuconsole", IOS_MenuConsole_f, "open the console from the CS main menu" );
 		Cmd_AddCommand( "ios_taps", IOS_Taps_f, "touch debugging marks: white ring = finger, red cross = the game's tap" );
 		ios_touch_initialized = true;
 	}
